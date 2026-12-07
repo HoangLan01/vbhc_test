@@ -56,6 +56,35 @@ Full fine-tune cần GPU CUDA; script từ chối chạy full trên CPU nếu kh
 
 ## 1. Dataset thực tế – mục review 1
 
+### Workbench đề xuất nhiệm vụ và xem gợi ý phòng
+
+Đã có **ứng dụng nghiệp vụ frontend React/Vite và backend FastAPI/SQLite** theo
+workflow GovDoc: văn thư tiếp nhận văn bản, lập công việc, chuyển phòng;
+trưởng phòng phân công chuyên viên; chuyên viên xử lý và báo cáo hoàn thành.
+Ứng dụng độc lập với công cụ gán nhãn và corpus nghiên cứu. Chạy bằng:
+
+```powershell
+.\.venv\Scripts\python.exe scripts\govdoc_web.py
+```
+
+Mở `http://127.0.0.1:8765`, tự tạo quản trị ở lần đầu. Hướng dẫn cài phụ thuộc,
+phân quyền, lưu trữ và giới hạn: [docs/DOCUMENT_OPERATIONS.md](docs/DOCUMENT_OPERATIONS.md).
+Quản trị khai báo cơ cấu đơn vị và nhân sự trong ứng dụng trước khi giao việc.
+
+Ngày 07/12/2026 đã nối PhoBERT fine-tune một phần cho nhận diện nhiệm vụ và
+embedding cho gợi ý phòng, chạy CPU. Trích xuất trường vẫn dùng luật có nguồn.
+Hướng dẫn: [docs/AI_PIPELINE.md](docs/AI_PIPELINE.md). Kết quả DEV có prediction,
+log và giới hạn tại [docs/PHOBERT_UNIT_DEV.md](docs/PHOBERT_UNIT_DEV.md).
+
+```powershell
+.\.venv\Scripts\python.exe scripts\task_workbench.py --reviewer-id ADJ02
+```
+
+Chọn một văn bản train/dev hoặc mở phiên đã lưu. Máy tạo đề xuất nhiệm vụ và
+trường có nguồn; người dùng sửa/thêm/tách/gộp/loại rồi xác nhận, sau đó gợi ý
+phòng riêng từng nhiệm vụ. Bốn tài liệu chức năng hiện là dự thảo nên lựa chọn
+phòng chỉ lưu tạm. Xem `docs/TASK_WORKBENCH.md` cho cách dùng và giới hạn.
+
 1. Chỉ sao chép văn bản được phép sử dụng vào `data/raw/` (hỗ trợ DOCX/PDF/TXT/PNG/JPG).
 2. Chạy:
 
@@ -94,6 +123,26 @@ Cơ chế này:
 - có thể chạy lặp lại: tài liệu đã có sẽ bị bỏ qua và không tạo hàng trùng.
 
 Sau mỗi lần bổ sung, kiểm tra manifest và điền metadata cho tài liệu mới. Không dùng incremental để thay thế hoặc cập nhật một văn bản cũ đã thay đổi nội dung; trường hợp đó cần được xem như phiên bản mới và xử lý có chủ đích.
+
+Để tạo gợi ý ngày bằng native text/OCR chỉ cho tài liệu còn thiếu ngày và có file
+nguồn hợp lệ, dùng:
+
+```powershell
+.\.venv\Scripts\python.exe scripts\extract_document_dates.py `
+  --only-blank --only-source-ready `
+  --output results/quality/source_ready_date_ocr.csv `
+  --crops-dir tmp/pdfs/source_ready_dates
+```
+
+Đầu ra chỉ là gợi ý cần kiểm tra, không tự sửa manifest hoặc approve metadata.
+
+Nhập các ứng viên có ngày vào cột gợi ý của biểu metadata, không sửa `doc_date`:
+
+```powershell
+.\.venv\Scripts\python.exe scripts\review_manifest_metadata.py import-date-suggestions
+```
+
+GUI có nút `Dùng ngày gợi ý`; người duyệt vẫn phải xem nguồn và chủ động approve.
 
 ### 1.2. Báo cáo QC và chọn lô gán nhãn thử
 
@@ -229,6 +278,10 @@ Sau khi manifest metadata thay đổi, refresh có backup output cũ:
 ```
 
 Các unit mới luôn mang trạng thái non-gold. Block ngắn chỉ được gắn cờ `needs_segmentation_review`, không tự ghép. Family pairs là gợi ý heuristic phải do người duyệt xác nhận.
+G0 cũng kiểm tra file nguồn theo đường dẫn và SHA-256 trong manifest; tài liệu thiếu file
+hoặc sai hash không được đánh dấu `metadata_ready` và không có unit mới đủ điều kiện lấy mẫu.
+Báo cáo `results/quality/raw_source_status.csv` chỉ chứa ID, đường dẫn, hash kỳ vọng và
+trạng thái nguồn để hỗ trợ khôi phục; không chép nội dung văn bản.
 
 Tạo biểu metadata 79 văn bản có sẵn các giá trị hiện tại, ngày đã xác minh và gợi ý family:
 
@@ -237,17 +290,49 @@ Tạo biểu metadata 79 văn bản có sẵn các giá trị hiện tại, ngà
 .\.venv\Scripts\python.exe scripts\review_manifest_metadata.py check
 ```
 
+Nếu manifest đã được bổ sung văn bản sau khi biểu review được tạo, đồng bộ an toàn
+các hàng mới mà không sửa hàng đã review:
+
+```powershell
+.\.venv\Scripts\python.exe scripts\review_manifest_metadata.py sync
+```
+
+Lệnh `sync` kiểm tra `document_id`/filename/SHA-256, backup biểu hiện tại, giữ nguyên
+metadata và trạng thái của các hàng cũ (kể cả `approved`), cập nhật riêng các cột
+gợi ý dẫn xuất và chỉ nối tài liệu mới ở trạng thái `needs_review`. Lệnh dừng nếu
+manifest đã mất một ID từng có trong biểu review.
+
 Mở giao diện nhập/review metadata:
 
 ```powershell
 .\.venv\Scripts\python.exe scripts\review_manifest_metadata.py gui
 ```
 
+Khi corpus có tài liệu tạm thiếu file nguồn, chỉ duyệt các tài liệu đang khớp
+đường dẫn/SHA-256 bằng:
+
+```powershell
+.\.venv\Scripts\python.exe scripts\review_manifest_metadata.py gui --only-source-ready
+```
+
+Chế độ này đọc `results/quality/raw_source_status.csv`, giữ nguyên các hàng
+`missing` trong biểu nhưng bỏ qua chúng khi điều hướng. Nó không tự điền hoặc tự
+approve metadata.
+
 Có thể điền trước các trường lặp lại và family/source ổn định vào trạng thái `needs_review`:
 
 ```powershell
 .\.venv\Scripts\python.exe scripts\review_manifest_metadata.py autofill
 ```
+
+Với corpus đang có tài liệu thiếu nguồn, chỉ prefill các tài liệu nguồn hợp lệ:
+
+```powershell
+.\.venv\Scripts\python.exe scripts\review_manifest_metadata.py autofill --only-source-ready
+```
+
+Lệnh này không tự điền `reviewer_id`; người thực sự duyệt phải nhập mã của mình.
+Chỉ dùng thêm `--copy-reviewer` nếu cùng một người chắc chắn tiếp tục review.
 
 `autofill` tạo backup, không tự approve và không áp dụng vào manifest. Ngày không có chứng cứ xác minh vẫn để trống.
 
@@ -283,6 +368,27 @@ Người B dùng file `gold_batch_01_annotatorB.csv` và mã `B02`. GUI hiển t
 
 ## 2. Nhãn độc lập – mục review 2
 
+Sau khi người dùng xác nhận toàn bộ quyết định đối soát batch 01, khóa gold bằng
+`scripts/freeze_batch.py --approved-by MA_NGUOI_XAC_NHAN` qua Python trong `.venv`.
+Lệnh tạo `data/annotations/gold_batch_01_units_approved.csv` và snapshot nguồn/hash
+trong `evidence/batch_freezes/`; không ghi đè bản approved đã có. Gold này dùng
+`annotation_unit_id`, giữ mapping `member_segment_ids`, không tự chuyển thành
+`segments_gold.csv` và chưa có split train/dev/test.
+
+Sau khi A/B hoàn tất batch 01, chuẩn bị QC và hàng đợi đối soát annotation units:
+
+```powershell
+.\.venv\Scripts\python.exe scripts\adjudicate_batch.py --prepare
+.\.venv\Scripts\python.exe scripts\adjudicate_batch.py --adjudicator-id ADJ02
+```
+
+Giao diện hiển thị nhãn/ghi chú A/B và ngữ cảnh ±3 unit. Nhập lý do rồi bấm
+F5 (`0/0`), F6 (`1/0`) hoặc F7 (`1/1`) để lưu và tiếp. `Để sau / Tiếp` bỏ qua
+trường hợp chưa rõ; chưa giải quyết việc tách/ghép bằng lệnh này. Kết quả nằm ở
+`data/annotations/gold_batch_01_adjudication.csv`, trạng thái draft; A/B và gold
+không thay đổi. File manifest khóa hash A/B/context; mỗi phiên GUI có backup/lock,
+mỗi quyết định được audit. Kiểm tra tiến độ bằng `adjudicate_batch.py --check`.
+
 ```bash
 python scripts/workflow.py prepare-annotations
 ```
@@ -298,6 +404,50 @@ python scripts/workflow.py qc-labels
 Tạo `results/metrics/annotation_qc.csv` và `results/errors/annotation_conflicts.csv` (nếu có nhãn thật). Kappa phù hợp với nhãn phân loại 0/1; **không** coi nó là chỉ số chất lượng gán span, trích xuất đa trường hoặc nhãn phân luồng khi chưa kiểm tra riêng. Cần giải quyết bất đồng rồi tạo bản `approved`.
 
 ## 3. Khóa tập và baseline – mục review 3
+
+Gold v2 sau review DEV đã tạo riêng, giữ split và nhãn train/test. Đo lại luật
+không đổi trên v2 bằng:
+
+```powershell
+.\.venv\Scripts\python.exe scripts\gold_v2_dev.py run-dev
+```
+
+Xem `docs/BASELINE_UNIT_E1_E2_DEV_V2.md` cho bằng chứng thay đổi nhãn, chênh lệch
+mẫu số E2 oracle và giới hạn diễn giải. V1 và các run cũ vẫn được giữ nguyên.
+
+### Rà tám unit DEV được đánh dấu cần kiểm tra nhãn
+
+```powershell
+.\.venv\Scripts\python.exe scripts\review_dev_units.py --reviewer-id ADJ02
+```
+
+Dùng mã người thực sự rà nhãn. Tool hiển thị gold cũ, lý do cần rà, unit được tô
+nổi bật trong ngữ cảnh ±3 và tab toàn văn đã trích xuất; có nút mở file nguồn.
+Nhập lý do rồi chọn `Giữ nhãn` hoặc F5 (`0/0`), F6 (`1/0`), F7 (`1/1`). Khi
+chọn lại đúng nhãn cũ, tool ghi nhận `keep`. Quyết định được lưu và tự chuyển đến
+unit chưa rà. `Cần ghép` và `Kiểm tra nguồn` lưu vấn đề chưa giải quyết, để trống
+nhãn mới; chúng chưa phải quyết định gold hoàn chỉnh. `Để sau / Tiếp` không chốt
+nhãn. Tool cảnh báo trước khi rời ghi chú chưa lưu.
+
+Quyết định lưu ở `data/annotations/batch01_dev_label_review.csv`, kèm manifest
+hash nguồn và audit chỉ chứa ID/trạng thái/nhãn/hash, không chứa toàn văn/lý do.
+GUI có lock và backup mỗi phiên. Không cập nhật gold, mapping, split hay metric.
+Các thay đổi gold sau khi review phải thành phiên bản riêng.
+
+```powershell
+.\.venv\Scripts\python.exe scripts\review_dev_units.py --check
+```
+
+Với gold annotation units batch 01, dùng `scripts/unit_detection.py`, không đổi
+unit thành segment hoặc ghi đè `segments_gold.csv`. Split đã khóa tại
+`data/splits/batch_01_unit_split.csv`. Chạy lại DEV bằng:
+
+```powershell
+.\.venv\Scripts\python.exe scripts\unit_detection.py run-dev
+```
+
+Xem `docs/BASELINE_UNIT_E1_E2_DEV.md` cho kết quả DEV đầu tiên, quy tắc chia nhóm,
+hash tái lập và giới hạn. Các lệnh segment-level bên dưới thuộc pipeline cũ.
 
 `family_id`: dùng cùng mã cho các phiên bản gần trùng / các bản thuộc cùng một chuỗi công văn nếu có rò rỉ nội dung; điền cho **mọi** văn bản. Chạy:
 

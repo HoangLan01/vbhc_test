@@ -96,3 +96,17 @@ Các file G0 đều mang trạng thái non-gold và không được dùng trực
 - Heuristic selection: 91 task-signal, 149 không task-signal; đây không phải nhãn.
 - A/B có 240 hàng giống nhau, nhãn trống và không chứa cột heuristic.
 - GUI `scripts/annotate_units.py` đã sẵn sàng; chưa bắt đầu gán batch 01.
+
+## Trạng thái corpus/G0 ngày 25/11/2026
+
+- Corpus đã tăng lên 432 văn bản và 55.586 segment duy nhất.
+- Biểu review metadata có đủ 432 hàng: 79 `approved`, 353 `needs_review`.
+- Kiểm tra provenance nguồn: 371 file đúng đường dẫn/hash, 61 file thiếu tại đường dẫn manifest. Tài liệu thiếu nguồn bị chặn khỏi `metadata_ready` và không có unit mới đủ điều kiện lấy mẫu.
+- `results/quality/raw_source_status.csv` là báo cáo dẫn xuất để khôi phục nguồn; chỉ chứa ID, đường dẫn, hash kỳ vọng và trạng thái.
+- G0 refresh có 55.583 unit proposals và mapping 55.586 hàng phủ đúng một lần toàn bộ segment.
+- Trạng thái unit: 80 `pilot_approved`, 38.191 `identity_proposed`, 17.312 `needs_segmentation_review`.
+- Có 34 cặp family heuristic; đây chỉ là gợi ý cần người duyệt.
+- 20.215 unit mới hiện đủ điều kiện, đều thuộc phần corpus đã qua các gate hiện có; con số này không phải gold và không phải cỡ mẫu cuối.
+- Output G0 cũ đã được backup dưới `evidence/gold_expansion_backups/20261125_100503_418997/`.
+
+Không tạo batch tiếp theo cho corpus 432 cho đến khi 61 nguồn thiếu được khôi phục/xác minh và metadata/family của tài liệu dự kiến lấy mẫu được duyệt.

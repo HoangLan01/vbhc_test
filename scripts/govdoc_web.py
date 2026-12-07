@@ -1,0 +1,25 @@
+﻿"""Khởi động hệ thống vận hành văn bản: React frontend và FastAPI backend."""
+import argparse
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / 'apps/govdoc/backend'))
+from govdoc_api import create_app
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--port', type=int, default=8765)
+    parser.add_argument('--data-dir', type=Path, default=ROOT / 'data/operational',
+                        help='Thư mục dữ liệu vận hành, độc lập corpus nghiên cứu.')
+    args = parser.parse_args()
+    if hasattr(sys.stdout, 'reconfigure'):
+        sys.stdout.reconfigure(encoding='utf-8')
+    import uvicorn
+    print(f'Hệ thống điều hành văn bản: http://127.0.0.1:{args.port}')
+    uvicorn.run(create_app(args.data_dir), host='127.0.0.1', port=args.port)
+
+
+if __name__ == '__main__':
+    main()

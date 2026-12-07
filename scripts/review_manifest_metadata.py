@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Chuẩn bị và áp dụng review metadata manifest có backup/audit.
+"""Chuẩn bị, đồng bộ và áp dụng review metadata manifest có backup/audit.
 
 Gợi ý ngày/family chỉ hỗ trợ người duyệt. Chỉ hàng ``review_status=approved``
 và đủ mọi trường bắt buộc mới được áp dụng vào manifest.
@@ -33,6 +33,9 @@ EDITABLE_FIELDS = [
 REQUIRED_FOR_APPROVAL = [
     'family_id', 'doc_date', 'source_url_or_archive', 'permission_basis',
     'access_level', 'anonymized', 'reviewer_id',
+]
+DERIVED_SUGGESTION_FIELDS = [
+    'family_suggestions', 'date_suggestion', 'date_suggestion_source',
 ]
 
 
@@ -248,6 +251,58 @@ def build_review_rows(manifest_rows, date_rows, family_rows, legacy_rows=None):
     return output
 
 
+def sync_review_rows(manifest_rows, review_rows, generated_rows):
+    """Giữ nguyên review cũ và nối các tài liệu mới theo thứ tự manifest.
+
+    Không tự loại hàng review cũ, không chấp nhận thay đổi filename/SHA-256 và
+    không sửa trạng thái/metadata mà người duyệt đã ghi.
+    """
+    manifest_by_id = {row['document_id']: row for row in manifest_rows}
+    review_by_id = {row['document_id']: row for row in review_rows}
+    generated_by_id = {row['document_id']: row for row in generated_rows}
+    if len(manifest_by_id) != len(manifest_rows):
+        raise ValueError('document_id bị trùng trong manifest.')
+    if len(review_by_id) != len(review_rows):
+        raise ValueError('document_id bị trùng trong biểu review hiện có.')
+    if len(generated_by_id) != len(generated_rows) or set(generated_by_id) != set(manifest_by_id):
+        raise ValueError('Các hàng review mới sinh không khớp tập document_id của manifest.')
+
+    removed_ids = sorted(set(review_by_id) - set(manifest_by_id))
+    if removed_ids:
+        raise ValueError(
+            f'Manifest thiếu {len(removed_ids)} document_id đã có trong review; '
+            'không tự loại dữ liệu review cũ.'
+        )
+    for document_id, old_row in review_by_id.items():
+        manifest = manifest_by_id[document_id]
+        if old_row['filename'] != manifest['filename'] or old_row['file_sha256'] != manifest['file_sha256']:
+            raise ValueError(f'Identity filename/hash không khớp: {document_id}')
+
+    merged = []
+    added = 0
+    refreshed_suggestions = 0
+    for manifest in manifest_rows:
+        document_id = manifest['document_id']
+        if document_id in review_by_id:
+            old_row = dict(review_by_id[document_id])
+            generated = generated_by_id[document_id]
+            changed = False
+            for field in DERIVED_SUGGESTION_FIELDS:
+                new_value = generated.get(field, '')
+                if old_row.get(field, '') != new_value:
+                    old_row[field] = new_value
+                    changed = True
+            refreshed_suggestions += int(changed)
+            merged.append(old_row)
+            continue
+        new_row = dict(generated_by_id[document_id])
+        new_row['review_status'] = 'needs_review'
+        new_row['research_status'] = 'METADATA_REVIEW_NOT_GOLD'
+        merged.append(new_row)
+        added += 1
+    return merged, len(review_rows), added, refreshed_suggestions
+
+
 def prepare(args):
     manifest_path = ROOT / args.manifest
     output_path = ROOT / args.output
@@ -278,6 +333,132 @@ def prepare(args):
     )
     print(f'Đã tạo biểu review metadata {len(rows)} văn bản: {output_path}')
     print('Chỉ hàng review_status=approved và đủ trường bắt buộc mới được phép apply.')
+
+
+def sync(args):
+    manifest_path = ROOT / args.manifest
+    output_path = ROOT / args.output
+    if not output_path.is_file():
+        raise ValueError(f'Chưa có biểu review để sync: {output_path}; hãy chạy prepare trước.')
+
+    lock_path = acquire_lock(output_path, args.force_unlock)
+    try:
+        manifest_headers, manifest_rows = read_csv_rows(manifest_path, required=True)
+        review_headers, review_rows = read_csv_rows(output_path, required=True)
+        require_columns(manifest_headers, ['document_id', 'filename', 'file_sha256'] + EDITABLE_FIELDS, manifest_path.name)
+        require_columns(review_headers, REVIEW_COLUMNS, output_path.name)
+
+        date_headers, date_rows = read_csv_rows(ROOT / args.date_suggestions)
+        if date_rows:
+            require_columns(date_headers, ['document_id', 'verified_iso', 'review_status'], args.date_suggestions)
+        family_headers, family_rows = read_csv_rows(ROOT / args.family_suggestions)
+        if family_rows:
+            require_columns(family_headers, ['document_id_a', 'document_id_b', 'containment', 'jaccard'], args.family_suggestions)
+        legacy_headers, legacy_rows = read_csv_rows(ROOT / args.legacy_proposals)
+        if legacy_rows:
+            require_columns(legacy_headers, ['document_id'], args.legacy_proposals)
+
+        generated_rows = build_review_rows(manifest_rows, date_rows, family_rows, legacy_rows)
+        merged_rows, preserved, added, refreshed_suggestions = sync_review_rows(
+            manifest_rows, review_rows, generated_rows
+        )
+        if added == 0 and refreshed_suggestions == 0:
+            print(f'Biểu metadata đã đồng bộ: {preserved}/{len(manifest_rows)} văn bản; không có hàng mới.')
+            return
+
+        backup_root = ROOT / 'evidence' / 'manifest_review_backups'
+        backup_root.mkdir(parents=True, exist_ok=True)
+        stamp = datetime.now(timezone.utc).strftime('%Y%m%d_%H%M%S_%f')
+        backup = backup_root / f'{output_path.stem}_before_sync_{stamp}{output_path.suffix}'
+        shutil.copy2(output_path, backup)
+        if sha256(output_path) != sha256(backup):
+            raise ValueError('Hash backup biểu metadata trước sync không khớp.')
+        before_hash = sha256(output_path)
+        write_csv_atomic(output_path, review_headers, merged_rows)
+        append_audit(
+            output_path.with_suffix('.audit.jsonl'),
+            {
+                'utc': datetime.now(timezone.utc).isoformat(),
+                'event_type': 'manifest_metadata_review.synced',
+                'manifest_rows': len(manifest_rows),
+                'preserved_rows': preserved,
+                'added_rows': added,
+                'refreshed_suggestion_rows': refreshed_suggestions,
+                'manifest_sha256': sha256(manifest_path),
+                'before_sha256': before_hash,
+                'after_sha256': sha256(output_path),
+                'backup_file': backup.name,
+            },
+        )
+        print(
+            f'Đã sync biểu metadata: giữ {preserved} hàng, thêm {added} hàng needs_review, '
+            f'cập nhật gợi ý dẫn xuất cho {refreshed_suggestions} hàng.'
+        )
+        print(f'Backup: {backup}')
+    finally:
+        release_lock(lock_path)
+
+
+def merge_machine_date_suggestions(review_rows, candidate_rows):
+    candidates_by_id = {row['document_id']: row for row in candidate_rows}
+    if len(candidates_by_id) != len(candidate_rows):
+        raise ValueError('document_id bị trùng trong file gợi ý ngày.')
+    counts = Counter()
+    for row in review_rows:
+        if row['review_status'].strip().lower() == 'approved' or row['doc_date'].strip():
+            continue
+        candidate = candidates_by_id.get(row['document_id'], {})
+        value = candidate.get('candidate_iso', '').strip()
+        if not value:
+            continue
+        try:
+            datetime.strptime(value, '%Y-%m-%d')
+        except ValueError as exc:
+            raise ValueError(f'{row["document_id"]}: candidate_iso không hợp lệ: {value}') from exc
+        confidence = candidate.get('confidence', '').strip() or 'unknown'
+        source = f'local_date_extraction:{confidence}'
+        if row.get('date_suggestion', '') != value or row.get('date_suggestion_source', '') != source:
+            row['date_suggestion'] = value
+            row['date_suggestion_source'] = source
+            counts[confidence] += 1
+    return counts
+
+
+def import_date_suggestions(args):
+    review_path = ROOT / args.output
+    candidate_path = ROOT / args.machine_date_suggestions
+    headers, rows = read_csv_rows(review_path, required=True)
+    require_columns(headers, REVIEW_COLUMNS, review_path.name)
+    candidate_headers, candidate_rows = read_csv_rows(candidate_path, required=True)
+    require_columns(candidate_headers, ['document_id', 'candidate_iso', 'confidence'], candidate_path.name)
+    lock_path = acquire_lock(review_path, args.force_unlock)
+    try:
+        backup_root = ROOT / 'evidence' / 'manifest_review_backups'
+        backup_root.mkdir(parents=True, exist_ok=True)
+        stamp = datetime.now(timezone.utc).strftime('%Y%m%d_%H%M%S_%f')
+        backup = backup_root / f'{review_path.stem}_before_date_suggestions_{stamp}{review_path.suffix}'
+        shutil.copy2(review_path, backup)
+        if sha256(review_path) != sha256(backup):
+            raise ValueError('Hash backup biểu metadata trước khi nhập gợi ý ngày không khớp.')
+        before_hash = sha256(review_path)
+        counts = merge_machine_date_suggestions(rows, candidate_rows)
+        write_csv_atomic(review_path, headers, rows)
+        append_audit(
+            review_path.with_suffix('.audit.jsonl'),
+            {
+                'utc': datetime.now(timezone.utc).isoformat(),
+                'event_type': 'manifest_metadata_review.date_suggestions_imported',
+                'candidate_rows': len(candidate_rows),
+                'updated_by_confidence': dict(sorted(counts.items())),
+                'before_sha256': before_hash,
+                'after_sha256': sha256(review_path),
+                'backup_file': backup.name,
+            },
+        )
+        print(f'Đã nhập {sum(counts.values())} gợi ý ngày, không sửa doc_date hoặc review_status.')
+        print(f'Theo confidence: {dict(sorted(counts.items()))}; backup: {backup}')
+    finally:
+        release_lock(lock_path)
 
 
 def validate_review_identity(manifest_rows, review_rows):
@@ -351,13 +532,28 @@ def autofill(args):
     if family_rows:
         require_columns(family_headers, ['document_id_a', 'document_id_b'], family_path.name)
 
+    policy_fields = ['permission_basis', 'access_level', 'anonymized']
+    if args.copy_reviewer:
+        policy_fields.append('reviewer_id')
     defaults = {
         field: unanimous_approved_value(rows, field)
-        for field in ('permission_basis', 'access_level', 'anonymized', 'reviewer_id')
+        for field in policy_fields
     }
     by_id = {row['document_id']: row for row in rows}
     if len(by_id) != len(rows):
         raise ValueError('document_id bị trùng trong biểu review.')
+    source_status_by_id = {}
+    source_path = ROOT / args.source_status
+    if source_path.is_file():
+        source_headers, source_rows = read_csv_rows(source_path, required=True)
+        require_columns(source_headers, ['document_id', 'raw_status'], source_path.name)
+        source_status_by_id = {row['document_id']: row['raw_status'] for row in source_rows}
+        if len(source_status_by_id) != len(source_rows):
+            raise ValueError('document_id bị trùng trong báo cáo trạng thái nguồn.')
+    elif args.only_source_ready:
+        raise ValueError(f'Không tìm thấy báo cáo trạng thái nguồn: {source_path}')
+    scope_indices = review_scope_indices(rows, source_status_by_id, args.only_source_ready)
+    scope_ids = {rows[index]['document_id'] for index in scope_indices}
     component_family = {}
     for component in family_components(family_rows):
         existing = {by_id[doc_id]['family_id'].strip() for doc_id in component if by_id[doc_id]['family_id'].strip()}
@@ -375,6 +571,8 @@ def autofill(args):
     before_hash = sha256(review_path)
     counts = Counter()
     for row in rows:
+        if row['document_id'] not in scope_ids:
+            continue
         expected_source = f'local_archive:{row["filename"].replace(chr(92), "/")}'
         if not row['source_url_or_archive'].strip() or row['source_url_or_archive'].count('local_archive:') > 1:
             row['source_url_or_archive'] = expected_source
@@ -402,6 +600,9 @@ def autofill(args):
             'event_type': 'manifest_metadata_review.autofilled',
             'changed_fields': dict(sorted(counts.items())),
             'family_components': len(family_components(family_rows)),
+            'scope_count': len(scope_indices),
+            'only_source_ready': bool(args.only_source_ready),
+            'reviewer_prefilled': bool(args.copy_reviewer),
             'before_sha256': before_hash,
             'after_sha256': sha256(review_path),
             'backup_file': backup.name,
@@ -426,8 +627,30 @@ def check(args):
     return 1 if incomplete else 0
 
 
+def review_scope_indices(rows, source_status_by_id, only_source_ready=False):
+    """Trả về các chỉ số được phép review mà không thay đổi file nguồn."""
+    if not only_source_ready:
+        return list(range(len(rows)))
+    missing_status = [row['document_id'] for row in rows if row['document_id'] not in source_status_by_id]
+    if missing_status:
+        raise ValueError(
+            f'Báo cáo trạng thái nguồn thiếu {len(missing_status)} document_id; '
+            'không thể lọc an toàn.'
+        )
+    indices = [
+        index for index, row in enumerate(rows)
+        if source_status_by_id[row['document_id']] == 'ok'
+    ]
+    if not indices:
+        raise ValueError('Không có văn bản source-ready để review.')
+    return indices
+
+
 class MetadataReviewApp:
-    def __init__(self, root, review_path, headers, rows, backup_path, lock_path, audit_path, session_id):
+    def __init__(
+        self, root, review_path, headers, rows, backup_path, lock_path,
+        audit_path, session_id, source_status_by_id=None, only_source_ready=False,
+    ):
         import tkinter as tk
         from tkinter import messagebox, ttk
         from tkinter.scrolledtext import ScrolledText
@@ -443,6 +666,9 @@ class MetadataReviewApp:
         self.lock_path = lock_path
         self.audit_path = audit_path
         self.session_id = session_id
+        self.source_status_by_id = source_status_by_id or {}
+        self.only_source_ready = only_source_ready
+        self.scope_indices = review_scope_indices(rows, self.source_status_by_id, only_source_ready)
         self.index = self.first_unapproved_index()
         self.dirty = False
         self.previous_policy = None
@@ -526,6 +752,7 @@ class MetadataReviewApp:
         tk.Button(navigation, text='← Trước (PgUp)', command=self.previous).pack(side='left')
         tk.Button(navigation, text='Hàng chưa approved tiếp', command=self.next_unapproved).pack(side='left', padx=6)
         tk.Button(navigation, text='Sao chép chính sách từ hàng trước', command=self.copy_previous_policy).pack(side='left', padx=6)
+        tk.Button(navigation, text='Dùng ngày gợi ý', command=self.use_date_suggestion).pack(side='left', padx=6)
         tk.Button(navigation, text='Lưu draft (Ctrl+S)', command=self.save_current).pack(side='right')
         tk.Button(navigation, text='Approve & Next (Ctrl+Enter)', command=self.approve_and_next).pack(side='right', padx=6)
 
@@ -543,10 +770,18 @@ class MetadataReviewApp:
         self.show_current()
 
     def first_unapproved_index(self):
-        for index, row in enumerate(self.rows):
+        for index in self.scope_indices:
+            row = self.rows[index]
             if row['review_status'].strip().lower() != 'approved':
                 return index
-        return 0
+        return self.scope_indices[0]
+
+    def adjacent_scope_index(self, direction):
+        position = self.scope_indices.index(self.index)
+        target = position + direction
+        if 0 <= target < len(self.scope_indices):
+            return self.scope_indices[target]
+        return None
 
     def set_readonly_text(self, widget, value):
         widget.configure(state='normal')
@@ -556,15 +791,22 @@ class MetadataReviewApp:
 
     def show_current(self):
         row = self.rows[self.index]
-        approved = sum(item['review_status'].strip().lower() == 'approved' for item in self.rows)
-        self.status_var.set(f'Hàng {self.index + 1}/{len(self.rows)} | Approved {approved}/{len(self.rows)}')
+        scoped_rows = [self.rows[index] for index in self.scope_indices]
+        approved = sum(item['review_status'].strip().lower() == 'approved' for item in scoped_rows)
+        scope_position = self.scope_indices.index(self.index) + 1
+        source_status = self.source_status_by_id.get(row['document_id'], 'unknown')
+        self.status_var.set(
+            f'Hàng nguồn hợp lệ {scope_position}/{len(self.scope_indices)} | '
+            f'Approved {approved}/{len(self.scope_indices)} | Nguồn {source_status}'
+        )
         self.document_var.set(row['document_id'])
         self.filename_var.set(row['filename'])
         suggestion = (
             f'Family suggestions: {row["family_suggestions"] or "[không có]"}\n'
             f'Date suggestion: {row["date_suggestion"] or "[không có]"}\n'
             f'Date source: {row["date_suggestion_source"] or "[không có]"}\n'
-            f'Doc type: {row["doc_type"]}'
+            f'Doc type: {row["doc_type"]}\n'
+            f'Raw source status: {source_status}'
         )
         self.set_readonly_text(self.suggestion_text, suggestion)
         self.family_var.set(row['family_id'])
@@ -647,27 +889,33 @@ class MetadataReviewApp:
     def save_and_next(self):
         if not self.save_current():
             return
-        if self.index + 1 < len(self.rows):
-            self.index += 1
+        next_index = self.adjacent_scope_index(1)
+        if next_index is not None:
+            self.index = next_index
             self.show_current()
 
     def previous(self):
         if self.dirty and not self.save_current():
             return
-        if self.index > 0:
-            self.index -= 1
+        previous_index = self.adjacent_scope_index(-1)
+        if previous_index is not None:
+            self.index = previous_index
             self.show_current()
 
     def next_unapproved(self, skip_save=False):
         if not skip_save and self.dirty and not self.save_current():
             return
-        for offset in range(1, len(self.rows) + 1):
-            index = (self.index + offset) % len(self.rows)
+        position = self.scope_indices.index(self.index)
+        for offset in range(1, len(self.scope_indices) + 1):
+            index = self.scope_indices[(position + offset) % len(self.scope_indices)]
             if self.rows[index]['review_status'].strip().lower() != 'approved':
                 self.index = index
                 self.show_current()
                 return
-        self.messagebox.showinfo('Hoàn thành', 'Tất cả 79 văn bản đã được approved metadata.')
+        self.messagebox.showinfo(
+            'Hoàn thành',
+            f'Tất cả {len(self.scope_indices)} văn bản trong phạm vi review đã được approved metadata.'
+        )
 
     def copy_previous_policy(self):
         if not self.previous_policy:
@@ -678,6 +926,14 @@ class MetadataReviewApp:
         self.access_var.set(self.previous_policy['access_level'])
         self.anonymized_var.set(self.previous_policy['anonymized'])
         self.reviewer_var.set(self.previous_policy['reviewer_id'])
+        self.dirty = True
+
+    def use_date_suggestion(self):
+        suggestion = self.rows[self.index].get('date_suggestion', '').strip()
+        if not suggestion:
+            self.messagebox.showinfo('Không có gợi ý', 'Văn bản này chưa có ngày gợi ý đáng tin cậy.')
+            return
+        self.date_var.set(suggestion)
         self.dirty = True
 
     def on_close(self):
@@ -704,6 +960,17 @@ def launch_gui(args):
     review_path = ROOT / args.output
     headers, rows = read_csv_rows(review_path, required=True)
     require_columns(headers, REVIEW_COLUMNS, review_path.name)
+    source_status_by_id = {}
+    source_path = ROOT / args.source_status
+    if source_path.is_file():
+        source_headers, source_rows = read_csv_rows(source_path, required=True)
+        require_columns(source_headers, ['document_id', 'raw_status'], source_path.name)
+        source_status_by_id = {row['document_id']: row['raw_status'] for row in source_rows}
+        if len(source_status_by_id) != len(source_rows):
+            raise ValueError('document_id bị trùng trong báo cáo trạng thái nguồn.')
+    elif args.only_source_ready:
+        raise ValueError(f'Không tìm thấy báo cáo trạng thái nguồn: {source_path}')
+    scope_indices = review_scope_indices(rows, source_status_by_id, args.only_source_ready)
     lock_path = acquire_lock(review_path, args.force_unlock)
     backup_root = ROOT / 'evidence' / 'manifest_review_backups'
     backup_root.mkdir(parents=True, exist_ok=True)
@@ -722,12 +989,17 @@ def launch_gui(args):
                 'event_type': 'manifest_metadata_review.session_started',
                 'session_id': session_id,
                 'row_count': len(rows),
+                    'scope_count': len(scope_indices),
+                    'only_source_ready': bool(args.only_source_ready),
                 'review_sha256': sha256(review_path),
                 'backup_file': backup_path.name,
             },
         )
         root = tk.Tk()
-        MetadataReviewApp(root, review_path, headers, rows, backup_path, lock_path, audit_path, session_id)
+        MetadataReviewApp(
+            root, review_path, headers, rows, backup_path, lock_path, audit_path,
+            session_id, source_status_by_id, args.only_source_ready,
+        )
         root.mainloop()
     finally:
         release_lock(lock_path)
@@ -738,17 +1010,31 @@ def main():
         sys.stdout.reconfigure(encoding='utf-8', errors='replace')
         sys.stderr.reconfigure(encoding='utf-8', errors='replace')
     parser = argparse.ArgumentParser(description='Review/apply metadata manifest có backup và audit.')
-    parser.add_argument('command', choices=['prepare', 'check', 'autofill', 'apply', 'gui'])
+    parser.add_argument(
+        'command',
+        choices=['prepare', 'sync', 'import-date-suggestions', 'check', 'autofill', 'apply', 'gui'],
+    )
     parser.add_argument('--manifest', default='data/processed/documents_manifest.csv')
     parser.add_argument('--date-suggestions', default='results/quality/new_document_date_verified.csv')
     parser.add_argument('--family-suggestions', default='results/quality/family_candidate_pairs.csv')
     parser.add_argument('--legacy-proposals', default='results/quality/manifest_metadata_proposals.csv')
     parser.add_argument('--output', default='data/annotations/manifest_metadata_review.csv')
+    parser.add_argument('--source-status', default='results/quality/raw_source_status.csv')
+    parser.add_argument('--machine-date-suggestions', default='results/quality/source_ready_date_ocr.csv')
+    parser.add_argument('--only-source-ready', action='store_true')
+    parser.add_argument(
+        '--copy-reviewer', action='store_true',
+        help='Chỉ dùng khi cùng người thực sự sẽ review; mặc định không sao chép reviewer_id.',
+    )
     parser.add_argument('--force-unlock', action='store_true')
     args = parser.parse_args()
     try:
         if args.command == 'prepare':
             prepare(args)
+        elif args.command == 'sync':
+            sync(args)
+        elif args.command == 'import-date-suggestions':
+            import_date_suggestions(args)
         elif args.command == 'check':
             raise SystemExit(check(args))
         elif args.command == 'autofill':

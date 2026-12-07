@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>SF2026 · Xử lý văn bản</title>
+  <link rel="stylesheet" href="/assets/style.css">
+  <script src="/assets/app.js" defer></script>
+</head>
+<body>
+  <div id="toast" role="status" aria-live="polite" hidden></div>
+  <main id="auth" class="auth">
+    <section class="auth-story"><div class="brand">SF<span>2026</span></div>
+      <p class="eyebrow">VĂN BẢN · NHIỆM VỤ · TRÁCH NHIỆM</p>
+      <h1>Từ văn bản đến<br>công việc rõ ràng.</h1>
+      <p>Đọc nguồn, kiểm tra nhiệm vụ và đưa ra quyết định phân luồng có căn cứ. Mỗi thay đổi đều có người chịu trách nhiệm.</p>
+      <div class="story-line"><span>Tiếp nhận</span><span>Duyệt nhiệm vụ</span><span>Theo dõi xử lý</span></div>
+      <p class="local-label">Dữ liệu được xử lý trên máy này</p>
+    </section>
+    <section class="auth-panel"><form id="login-form" class="login-card">
+      <p class="eyebrow">KHÔNG GIAN LÀM VIỆC</p><h2 id="auth-title">Đăng nhập</h2>
+      <p id="auth-hint" class="muted">Sử dụng tài khoản được quản trị cấp.</p>
+      <label>Tên đăng nhập<input name="username" required minlength="3" maxlength="64" autocomplete="username" pattern="[a-zA-Z0-9_.-]+"></label>
+      <label>Mật khẩu<input name="password" type="password" required minlength="12" maxlength="128" autocomplete="current-password"></label>
+      <p class="muted small">Mật khẩu có ít nhất 12 ký tự.</p><button class="primary" type="submit" id="login-button">Đăng nhập</button>
+      <p id="auth-error" role="alert" class="error"></p>
+    </form></section>
+  </main>
+  <div id="shell" class="shell" hidden>
+    <aside class="sidebar"><div class="brand">SF<span>2026</span></div><p class="sidebar-caption">ĐIỀU HÀNH VĂN BẢN</p>
+      <nav aria-label="Điều hướng chính"><button data-page="documents" class="nav active">▤ <span>Văn bản & nhiệm vụ</span></button>
+      <button data-page="users" class="nav admin-only">♙ <span>Tài khoản & phân quyền</span></button></nav>
+      <div class="sidebar-bottom"><span class="local-badge">Phiên bản cục bộ</span><p id="identity"></p><button id="logout" class="subtle">Đăng xuất</button></div>
+    </aside>
+    <div class="main"><header class="topbar"><div><span class="eyebrow">KHÔNG GIAN XỬ LÝ</span><p id="breadcrumb">Văn bản & nhiệm vụ</p></div><span id="role-badge" class="badge"></span></header>
+      <section id="documents-page" class="page"><div class="heading"><div><h1>Văn bản & nhiệm vụ</h1><p class="muted">Tiếp nhận, kiểm tra và theo dõi từng công việc.</p></div><button id="new-document" class="primary central-only">+ Tiếp nhận văn bản</button></div>
+        <div class="notice">Công cụ hỗ trợ xử lý và nghiên cứu. Đề xuất máy cần được duyệt; dữ liệu làm việc không tự trở thành nhãn gold.</div>
+        <div id="stats" class="stats"></div>
+        <section class="panel"><div class="panel-heading"><h2>Hồ sơ đang xử lý</h2><input id="search" placeholder="Tìm tên hoặc mã văn bản…" aria-label="Tìm văn bản"><button id="refresh" class="subtle">Làm mới</button></div>
+          <div class="table-wrap"><table><thead><tr><th>Văn bản</th><th>Nhiệm vụ</th><th>Đã duyệt trường</th><th>Phân luồng</th><th></th></tr></thead><tbody id="sessions"></tbody></table></div><div id="empty" class="empty" hidden><h3>Chưa có hồ sơ được phép xem</h3><p>Văn thư tiếp nhận văn bản; phòng và chuyên viên sẽ thấy công việc sau khi được giao.</p></div>
+        </section>
+      </section>
+      <section id="detail-page" class="page" hidden><button id="back" class="subtle">Về danh sách văn bản</button><div class="heading detail-heading"><div><p class="eyebrow">HỒ SƠ VĂN BẢN</p><h1 id="doc-title"></h1><p id="doc-meta" class="muted small"></p></div><a id="export" class="button subtle" target="_blank" rel="noopener">Xuất hồ sơ JSON</a></div>
+        <div id="preview-notice" class="notice" hidden>Cấu hình phòng đang là dự thảo. Lựa chọn chỉ lưu tạm; chưa thể giao chuyên viên hoặc coi là quyết định chính thức.</div>
+        <div class="workspace"><section class="panel source-panel"><div class="panel-heading"><h2>Nguồn văn bản</h2><a id="source-link" class="button subtle" target="_blank" rel="noopener">Mở bản gốc</a></div><div class="source-tabs"><button id="show-text" class="tab active">Nội dung đã đọc</button><button id="show-pdf" class="tab">Bản gốc</button></div><div id="source-segments" class="source-segments"></div><iframe id="source-frame" title="Bản nguồn văn bản" hidden></iframe></section>
+          <section class="task-column"><div class="task-toolbar"><h2 id="task-count">Nhiệm vụ</h2><button id="add-task" class="subtle central-only">+ Thêm từ nguồn</button><button id="merge-tasks" class="subtle central-only">Gộp mục chọn</button></div><div id="task-list" class="task-list"></div><section id="editor" class="panel editor"></section></section>
+        </div><section class="panel history-panel"><div class="panel-heading"><h2>Nhật ký xử lý</h2><button id="load-audit" class="subtle">Xem nhật ký</button></div><div id="audit" class="audit muted">Mỗi thay đổi nhiệm vụ được lưu cùng người duyệt, thời gian và bản sao trước đó.</div></section>
+      </section>
+      <section id="users-page" class="page" hidden><div class="heading"><div><h1>Tài khoản & phân quyền</h1><p class="muted">Quyền được kiểm tra ở máy chủ theo vai trò, phòng và nhiệm vụ được giao.</p></div></div><div class="users-layout"><section class="panel"><div class="panel-heading"><h2>Tài khoản hiện có</h2></div><div id="user-list"></div></section><form id="user-form" class="panel form-panel"><h2>Cấp tài khoản</h2><label>Họ tên<input name="display_name" required maxlength="100"></label><label>Tên đăng nhập<input name="username" required minlength="3" pattern="[a-zA-Z0-9_.-]+"></label><label>Mật khẩu ban đầu<input name="password" type="password" required minlength="12" maxlength="128" autocomplete="new-password"></label><label>Vai trò<select name="role"><option value="clerk">Văn thư</option><option value="manager">Trưởng phòng</option><option value="staff">Chuyên viên</option><option value="admin">Quản trị</option></select></label><label>Phòng<select name="unit_id" id="user-unit"></select></label><button class="primary">Tạo tài khoản</button><p class="muted small">Trưởng phòng xem nhiệm vụ của phòng. Chuyên viên xem nhiệm vụ được giao và toàn văn tài liệu liên quan.</p></form></div></section>
+    </div>
+  </div>
+  <dialog id="intake"><form id="intake-form"><div class="heading"><h2>Tiếp nhận văn bản</h2><button type="button" id="close-intake" class="subtle">Đóng</button></div><label>Nguồn tiếp nhận<select id="intake-mode"><option value="corpus">Văn bản train/dev đã nhập</option><option value="upload">Tải tài liệu mới từ máy</option></select></label><div id="corpus-fields"><label>Chọn văn bản<select id="document-select" name="document_id"></select></label></div><div id="upload-fields" hidden><label>PDF, DOCX hoặc TXT · tối đa 20 MB<input id="upload-file" type="file" accept=".pdf,.docx,.txt"></label><label class="check"><input id="ocr" type="checkbox">Bật OCR tiếng Việt cho PDF scan</label><p class="muted small">Tài liệu tải lên được lưu riêng cho vận hành, không ghi vào corpus hay nhãn nghiên cứu. Không tải tài liệu TEST hoặc biến thể của TEST.</p></div><label class="check"><input id="draft" type="checkbox" checked>Xem thử cấu hình phòng dự thảo</label><p class="muted small">Máy đề xuất bằng luật cục bộ; bạn cần đọc nguồn và duyệt từng nhiệm vụ.</p><p id="intake-error" role="alert" class="error"></p><button type="submit" class="primary">Tiếp nhận & tạo đề xuất</button></form></dialog>
+</body></html>

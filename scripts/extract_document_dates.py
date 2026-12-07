@@ -24,6 +24,7 @@ ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_MANIFEST = ROOT / 'data' / 'processed' / 'documents_manifest.csv'
 DEFAULT_OUTPUT = ROOT / 'results' / 'quality' / 'new_document_date_ocr.csv'
 DEFAULT_CROPS = ROOT / 'tmp' / 'pdfs' / 'new_document_dates'
+DEFAULT_SOURCE_STATUS = ROOT / 'results' / 'quality' / 'raw_source_status.csv'
 
 
 def configure_utf8_console():
@@ -177,6 +178,23 @@ def write_csv_atomic(path, rows, headers):
             temp.unlink()
 
 
+def select_manifest_rows(manifest_rows, only_blank=False, source_status_rows=None, only_source_ready=False):
+    selected = [
+        row for row in manifest_rows
+        if not only_blank or not row.get('doc_date', '').strip()
+    ]
+    if not only_source_ready:
+        return selected
+    source_status_rows = source_status_rows or []
+    status_by_id = {row['document_id']: row['raw_status'] for row in source_status_rows}
+    if len(status_by_id) != len(source_status_rows):
+        raise ValueError('document_id bị trùng trong báo cáo trạng thái nguồn.')
+    missing = [row['document_id'] for row in manifest_rows if row['document_id'] not in status_by_id]
+    if missing:
+        raise ValueError(f'Báo cáo trạng thái nguồn thiếu {len(missing)} document_id.')
+    return [row for row in selected if status_by_id[row['document_id']] == 'ok']
+
+
 def main():
     configure_utf8_console()
     configure_tesseract()
@@ -185,12 +203,23 @@ def main():
     parser.add_argument('--output', default=str(DEFAULT_OUTPUT))
     parser.add_argument('--crops-dir', default=str(DEFAULT_CROPS))
     parser.add_argument('--only-blank', action='store_true')
+    parser.add_argument('--source-status', default=str(DEFAULT_SOURCE_STATUS))
+    parser.add_argument('--only-source-ready', action='store_true')
     args = parser.parse_args()
 
     manifest_path = Path(args.manifest)
     with manifest_path.open(encoding='utf-8-sig', newline='') as stream:
         manifest_rows = list(csv.DictReader(stream))
-    selected = [row for row in manifest_rows if not args.only_blank or not row.get('doc_date', '').strip()]
+    source_status_rows = []
+    source_status_path = Path(args.source_status)
+    if source_status_path.is_file():
+        with source_status_path.open(encoding='utf-8-sig', newline='') as stream:
+            source_status_rows = list(csv.DictReader(stream))
+    elif args.only_source_ready:
+        raise SystemExit(f'Không tìm thấy báo cáo trạng thái nguồn: {source_status_path}')
+    selected = select_manifest_rows(
+        manifest_rows, args.only_blank, source_status_rows, args.only_source_ready
+    )
     crops_dir = Path(args.crops_dir)
     records = []
     for row_number, row in enumerate(selected, 1):

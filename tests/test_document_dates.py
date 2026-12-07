@@ -48,6 +48,20 @@ class DocumentDateTests(unittest.TestCase):
         self.assertEqual(selected, '2026-11-18')
         self.assertEqual(confidence, 'high')
 
+    def test_source_ready_filter_excludes_missing_and_existing_dates(self):
+        manifest = [
+            {'document_id': 'd1', 'doc_date': ''},
+            {'document_id': 'd2', 'doc_date': ''},
+            {'document_id': 'd3', 'doc_date': '2026-01-01'},
+        ]
+        source = [
+            {'document_id': 'd1', 'raw_status': 'ok'},
+            {'document_id': 'd2', 'raw_status': 'missing'},
+            {'document_id': 'd3', 'raw_status': 'ok'},
+        ]
+        selected = dates.select_manifest_rows(manifest, True, source, True)
+        self.assertEqual([row['document_id'] for row in selected], ['d1'])
+
     def test_apply_verified_dates_preserves_existing_values(self):
         with tempfile.TemporaryDirectory() as temp_dir:
             root = Path(temp_dir)

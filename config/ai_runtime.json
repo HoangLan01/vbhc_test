@@ -1,0 +1,9 @@
+{
+  "detection": "phobert",
+  "checkpoint": "models/task_detector/20261207_011842_target_dev_3234e5",
+  "routing": "embedding",
+  "embedding_path": "models/pretrained/multilingual-minilm",
+  "similarity_threshold": 0.35,
+  "similarity_margin": 0.05,
+  "notes": "CPU local; PhoBERT last 2 layers fine-tuned, selected on DEV only. Routing thresholds are operational defaults, not validated E4 results. No TEST evaluation."
+}

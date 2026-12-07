@@ -12,3 +12,11 @@ evidence/
 paper/
 *.log
 .env
+data/operational/
+apps/govdoc/frontend/node_modules/
+apps/govdoc/frontend/dist/
+data/reference/
+tmp/
+config/units_DRAFT_REVIEW.json
+docs/DEV_ERROR_ANALYSIS_BATCH01.md
+docs/BASELINE_UNIT_E1_E2_DEV_V2.md

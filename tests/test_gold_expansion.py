@@ -62,6 +62,33 @@ class GoldExpansionTests(unittest.TestCase):
         self.assertEqual(units[0]['eligible_for_expansion'], '0')
         self.assertEqual(readiness[0]['metadata_ready'], '0')
 
+    def test_missing_raw_source_blocks_expansion_eligibility(self):
+        manifest = [{
+            'document_id': 'd1', 'family_id': 'f1', 'doc_date': '2026-01-01',
+            'source_url_or_archive': 'archive', 'permission_basis': 'allowed',
+            'access_level': 'internal', 'anonymized': 'yes', '_raw_status': 'missing',
+        }]
+        segments = [{
+            'document_id': 'd1', 'segment_id': 's1',
+            'source_location': 'page:1/block:1',
+            'segment_text': 'Nội dung nhiệm vụ đủ dài để tạo annotation unit hợp lệ.',
+        }]
+        units, _mapping, readiness = expansion.build_proposals(manifest, segments, [], [])
+        self.assertEqual(units[0]['eligible_for_expansion'], '0')
+        self.assertEqual(readiness[0]['raw_status'], 'missing')
+        self.assertEqual(readiness[0]['missing_raw_source'], 1)
+        self.assertEqual(readiness[0]['metadata_ready'], '0')
+
+    def test_source_status_report_contains_provenance_not_document_text(self):
+        rows = expansion.source_status_rows([{
+            'document_id': 'd1', 'filename': 'data/raw/a.pdf',
+            'file_sha256': 'abc', '_raw_status': 'missing',
+        }])
+        self.assertEqual(rows[0]['raw_status'], 'missing')
+        self.assertEqual(rows[0]['expected_sha256'], 'abc')
+        self.assertNotIn('segment_text', rows[0])
+        self.assertNotIn('source_text', rows[0])
+
     def test_family_candidates_require_multiple_informative_shared_segments(self):
         shared = [
             'Đây là đoạn nội dung đủ dài thứ nhất dùng để kiểm tra.',

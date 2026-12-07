@@ -35,6 +35,7 @@ MAPPING_COLUMNS = [
 READINESS_COLUMNS = [
     'document_id', 'segment_count', 'proposed_unit_count', 'short_lt20',
     'short_lt30', 'ocr_rows', 'duplicate_text_rows', 'pilot_approved_units',
+    'raw_status', 'missing_raw_source',
     'missing_family_id', 'missing_doc_date', 'missing_source',
     'missing_permission_basis', 'missing_access_level', 'missing_anonymized',
     'metadata_ready', 'eligible_new_units', 'research_status',
@@ -43,6 +44,10 @@ FAMILY_COLUMNS = [
     'document_id_a', 'document_id_b', 'shared_informative_segments',
     'segments_a', 'segments_b', 'jaccard', 'containment',
     'suggestion_reason', 'review_status', 'research_status',
+]
+SOURCE_STATUS_COLUMNS = [
+    'document_id', 'recorded_filename', 'expected_sha256', 'raw_status',
+    'research_status',
 ]
 
 
@@ -120,7 +125,34 @@ def metadata_ready(record):
         'family_id', 'doc_date', 'source_url_or_archive', 'permission_basis',
         'access_level', 'anonymized',
     ]
-    return all(str(record.get(column, '')).strip() for column in required)
+    fields_ready = all(str(record.get(column, '')).strip() for column in required)
+    return fields_ready and record.get('_raw_status', 'ok') == 'ok'
+
+
+def manifest_raw_status(record, root=ROOT):
+    """Kiểm tra file nguồn đúng đường dẫn và SHA-256, không tự sửa manifest."""
+    root = root.resolve()
+    raw_path = (root / record['filename']).resolve()
+    try:
+        raw_path.relative_to(root)
+    except ValueError:
+        return 'outside_project_root'
+    if not raw_path.is_file():
+        return 'missing'
+    return 'ok' if sha256(raw_path).lower() == record['file_sha256'].lower() else 'hash_mismatch'
+
+
+def source_status_rows(manifest_rows):
+    return [
+        {
+            'document_id': row['document_id'],
+            'recorded_filename': row['filename'],
+            'expected_sha256': row['file_sha256'],
+            'raw_status': row.get('_raw_status', 'unknown'),
+            'research_status': 'SOURCE_PROVENANCE_CHECK_NOT_GOLD',
+        }
+        for row in manifest_rows
+    ]
 
 
 def unit_flags(text, source_locations, duplicate_count):
@@ -286,7 +318,9 @@ def build_proposals(manifest_rows, segment_rows, approved_units, approved_mappin
     readiness = []
     for manifest in manifest_rows:
         doc_id = manifest['document_id']
+        raw_status = manifest.get('_raw_status', 'ok')
         missing = {
+            'missing_raw_source': int(raw_status != 'ok'),
             'missing_family_id': int(not manifest['family_id'].strip()),
             'missing_doc_date': int(not manifest['doc_date'].strip()),
             'missing_source': int(not manifest['source_url_or_archive'].strip()),
@@ -304,6 +338,7 @@ def build_proposals(manifest_rows, segment_rows, approved_units, approved_mappin
                 'ocr_rows': ocr_rows[doc_id],
                 'duplicate_text_rows': duplicate_rows[doc_id],
                 'pilot_approved_units': pilot_counts[doc_id],
+                'raw_status': raw_status,
                 **missing,
                 'metadata_ready': '1' if not any(missing.values()) else '0',
                 'eligible_new_units': eligible_counts[doc_id],
@@ -375,6 +410,7 @@ def prepare(args):
         'units': ROOT / args.units_output,
         'mapping': ROOT / args.mapping_output,
         'manifest': ROOT / args.proposals_manifest,
+        'source_status': ROOT / args.source_status_output,
     }
     existing = [path for path in outputs.values() if path.exists()]
     backup_dir = None
@@ -399,12 +435,17 @@ def prepare(args):
     require_columns(approved_headers, ['annotation_unit_id', 'document_id', 'unit_text', 'task_present', 'commune_relevance', 'label_status'], 'approved units')
     require_columns(mapping_headers, ['annotation_unit_id', 'document_id', 'member_order', 'segment_id', 'source_location'], 'approved mapping')
 
+    for row in manifest_rows:
+        row['_raw_status'] = manifest_raw_status(row)
+
     units, mappings, readiness = build_proposals(manifest_rows, segment_rows, approved_rows, approved_mapping)
     families = family_candidates(segment_rows)
+    source_rows = source_status_rows(manifest_rows)
     write_csv_atomic(outputs['readiness'], READINESS_COLUMNS, readiness)
     write_csv_atomic(outputs['families'], FAMILY_COLUMNS, families)
     write_csv_atomic(outputs['units'], UNIT_COLUMNS, units)
     write_csv_atomic(outputs['mapping'], MAPPING_COLUMNS, mappings)
+    write_csv_atomic(outputs['source_status'], SOURCE_STATUS_COLUMNS, source_rows)
     status_counts = Counter(row['proposal_status'] for row in units)
     payload = {
         'schema_version': 1,
@@ -417,6 +458,7 @@ def prepare(args):
         'mapping_count': len(mappings),
         'family_candidate_pairs': len(families),
         'metadata_ready_documents': sum(row['metadata_ready'] == '1' for row in readiness),
+        'raw_status_counts': dict(sorted(Counter(row['raw_status'] for row in readiness).items())),
         'eligible_new_units': sum(int(row['eligible_for_expansion']) for row in units),
         'proposal_status_counts': dict(sorted(status_counts.items())),
         'notes': [
@@ -430,6 +472,7 @@ def prepare(args):
     print(f'Tài liệu={payload["document_count"]}; segment={payload["segment_count"]}; unit proposals={payload["unit_proposal_count"]}.')
     print(f'Mapping={payload["mapping_count"]}; family suggestions={payload["family_candidate_pairs"]}.')
     print(f'Metadata-ready documents={payload["metadata_ready_documents"]}; eligible new units={payload["eligible_new_units"]}.')
+    print(f'Trạng thái file nguồn={payload["raw_status_counts"]}.')
     print(f'Trạng thái unit: {payload["proposal_status_counts"]}')
 
 
@@ -447,6 +490,7 @@ def main():
     parser.add_argument('--units-output', default='data/annotations/annotation_unit_proposals.csv')
     parser.add_argument('--mapping-output', default='data/annotations/annotation_unit_mapping_proposals.csv')
     parser.add_argument('--proposals-manifest', default='data/annotations/annotation_unit_proposals_manifest.json')
+    parser.add_argument('--source-status-output', default='results/quality/raw_source_status.csv')
     parser.add_argument('--refresh', action='store_true', help='Backup output hiện có rồi tái tạo từ nguồn mới.')
     args = parser.parse_args()
     try:
