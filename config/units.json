@@ -1,5 +1,923 @@
 {
-  "policy_version": "CHUA_XAC_NHAN",
-  "notes": "Điền thông tin từ văn bản chức năng, nhiệm vụ có hiệu lực. Không sử dụng dữ liệu ví dụ làm nhãn chuẩn.",
-  "units": []
+  "policy_version": "UNIT_FUNCTIONS_USER_CONFIRMED_20261215_V3",
+  "confirmed": true,
+  "catalog_complete": true,
+  "notes": "Danh mục đủ 5 đơn vị, xác nhận nội dung nguồn và mốc áp dụng chung 01/12/2026 theo người dùng. VHXH có ngày hiệu lực trong Điều 4 QĐ 1870/QĐ-UBND; 4 đơn vị còn lại dùng ngày theo xác nhận hội thoại, không coi là ngày được trích trực tiếp từ bản nguồn. Không suy số quyết định/ngày ban hành còn thiếu. Cấu hình phòng đã xác nhận không tự phê duyệt task/routing gold hoặc tự giao việc.",
+  "function_content_confirmation": {
+    "confirmed": true,
+    "confirmed_by": "user_in_conversation",
+    "confirmed_on_local_date": "2026-12-09",
+    "confirmation_basis": "Người dùng xác nhận trong hội thoại: thực ra chính thức cũng như vậy đó.",
+    "scope": "Nội dung chức năng của 4 bản đã cung cấp; không tự suy số quyết định hoặc ngày hiệu lực.",
+    "unit_ids": [
+      "KT",
+      "NVTP",
+      "HTDTMT",
+      "VP"
+    ],
+    "source_sha256_by_unit": {
+      "KT": "7ce7143a8683ef33d82c9e1b6e3fc83deec9528e6fae8bf4df736a6f4ebc0c22",
+      "NVTP": "e0e9a2067e450968d9a836fac93f5251a40907d79b2aac4bccc45b794a245398",
+      "HTDTMT": "b23b00ac87dca8fc8c293729bbbdce7a3a22623d9a2e6315ee680b808e079fdf",
+      "VP": "c69d9b52375f85b7e3e2f04c8d3666cf6afb821339128ae3c8b8f29789d26d9f"
+    }
+  },
+  "units": [
+    {
+      "unit_id": "KT",
+      "unit_name": "Phòng Kinh tế",
+      "description": "Tài chính - ngân sách, kế hoạch và đầu tư, tài sản công, đấu thầu, đăng ký kinh doanh; công thương; khoa học công nghệ, đổi mới sáng tạo, bưu chính và chuyển đổi số theo lĩnh vực được giao.",
+      "valid_from": "2026-12-01",
+      "valid_to": null,
+      "authority_source": "Điều 1 và Điều 2, các mục 1, 2, 3; bản dự kiến chưa có số/ngày ký. Nội dung đã được người dùng xác nhận; mốc áp dụng chung 01/12/2026 theo xác nhận hội thoại ngày 15/12/2026.",
+      "source_file": "data/reference/unit_functions/02.11DT Tùng Thiện QĐ chức năng nhiệm vụ phòng Kinh tế.docx",
+      "source_sha256": "7ce7143a8683ef33d82c9e1b6e3fc83deec9528e6fae8bf4df736a6f4ebc0c22",
+      "keywords": [
+        "ngân sách",
+        "tài chính",
+        "dự toán",
+        "quyết toán",
+        "đầu tư công",
+        "tài sản công",
+        "đấu thầu",
+        "thống kê",
+        "hộ kinh doanh",
+        "hợp tác xã",
+        "hỗ trợ doanh nghiệp",
+        "công thương",
+        "công nghiệp",
+        "khuyến công",
+        "thương mại",
+        "bảo vệ quyền lợi người tiêu dùng",
+        "hóa chất",
+        "vật liệu nổ công nghiệp",
+        "an toàn thực phẩm",
+        "hạ tầng chợ",
+        "giá bán lẻ điện",
+        "địa chất",
+        "khoáng sản",
+        "khoa học",
+        "công nghệ",
+        "đổi mới sáng tạo",
+        "khởi nghiệp sáng tạo",
+        "sở hữu trí tuệ",
+        "tiêu chuẩn đo lường chất lượng",
+        "bưu chính",
+        "giao dịch điện tử",
+        "chính quyền số",
+        "kinh tế số",
+        "xã hội số",
+        "chuyển đổi số"
+      ],
+      "function_groups": [
+        {
+          "group_id": "finance_planning",
+          "title": "Tài chính - kế hoạch",
+          "source_reference": "Điều 1 khoản 1 điểm a; Điều 2 khoản 1",
+          "keywords": [
+            "ngân sách",
+            "tài chính",
+            "dự toán",
+            "quyết toán",
+            "đầu tư công",
+            "tài sản công",
+            "đấu thầu",
+            "thống kê",
+            "hộ kinh doanh",
+            "hợp tác xã",
+            "hỗ trợ doanh nghiệp"
+          ]
+        },
+        {
+          "group_id": "industry_trade",
+          "title": "Công thương",
+          "source_reference": "Điều 1 khoản 1 điểm b; Điều 2 khoản 2",
+          "keywords": [
+            "công thương",
+            "công nghiệp",
+            "khuyến công",
+            "thương mại",
+            "bảo vệ quyền lợi người tiêu dùng",
+            "hóa chất",
+            "vật liệu nổ công nghiệp",
+            "an toàn thực phẩm",
+            "hạ tầng chợ",
+            "giá bán lẻ điện",
+            "địa chất",
+            "khoáng sản"
+          ]
+        },
+        {
+          "group_id": "science_digital",
+          "title": "Khoa học và công nghệ",
+          "source_reference": "Điều 1 khoản 1 điểm c; Điều 2 khoản 3",
+          "keywords": [
+            "khoa học",
+            "công nghệ",
+            "đổi mới sáng tạo",
+            "khởi nghiệp sáng tạo",
+            "sở hữu trí tuệ",
+            "tiêu chuẩn đo lường chất lượng",
+            "bưu chính",
+            "giao dịch điện tử",
+            "chính quyền số",
+            "kinh tế số",
+            "xã hội số",
+            "chuyển đổi số"
+          ]
+        }
+      ],
+      "source_content_status": "user_confirmed_content_20261209_and_effective_date_20261215",
+      "excluded_keywords": [
+        "an toàn thông tin",
+        "an ninh mạng"
+      ],
+      "exclusion_source": "Điều 1 khoản 1 điểm c: ứng dụng công nghệ thông tin không bao gồm an toàn thông tin, an ninh mạng.",
+      "keyword_suppressions": [
+        {
+          "when_any": [
+            "giáo dục",
+            "y tế",
+            "dân số"
+          ],
+          "suppress_keywords": [
+            "thống kê"
+          ],
+          "source_basis": "VHXH Điều 2 khoản 1 điểm m và khoản 3 điểm h quy định thống kê theo ngành; không lấy riêng từ thống kê để gợi ý KT."
+        },
+        {
+          "when_any": [
+            "giáo dục",
+            "y tế"
+          ],
+          "suppress_keywords": [
+            "công nghệ",
+            "chuyển đổi số"
+          ],
+          "source_basis": "VHXH Điều 2 khoản 1 điểm n, khoản 3 điểm e: ứng dụng công nghệ/chuyển đổi số trong lĩnh vực giáo dục/y tế; vẫn rà phối hợp khi nhiệm vụ liên ngành."
+        }
+      ],
+      "valid_from_provenance": {
+        "kind": "explicit_user_common_date_confirmation",
+        "confirmation_date": "2026-12-15",
+        "reference_unit_id": "VHXH",
+        "statement": "hiệu lực lấy chung như của phòng Văn hóa xã hội nhé"
+      }
+    },
+    {
+      "unit_id": "NVTP",
+      "unit_name": "Phòng Nội vụ - Tư pháp",
+      "description": "Tổ chức bộ máy, công vụ, cải cách hành chính, thi đua, văn thư lưu trữ; lao động, việc làm, tiền lương, BHXH, người có công, bình đẳng giới; tư pháp; dân tộc, tín ngưỡng, tôn giáo.",
+      "valid_from": "2026-12-01",
+      "valid_to": null,
+      "authority_source": "Điều 1, Điều 2 mục 1, 2, 3; dự thảo có dòng năm 2025 cần rà lại. Nội dung đã được người dùng xác nhận; mốc áp dụng chung 01/12/2026 theo xác nhận hội thoại ngày 15/12/2026.",
+      "source_file": "data/reference/unit_functions/11.2026 QĐ CNNV P.NVTP.doc",
+      "source_sha256": "e0e9a2067e450968d9a836fac93f5251a40907d79b2aac4bccc45b794a245398",
+      "keywords": [
+        "nội vụ",
+        "tổ chức bộ máy",
+        "biên chế",
+        "cán bộ",
+        "công chức",
+        "viên chức",
+        "công vụ",
+        "vị trí việc làm",
+        "bổ nhiệm",
+        "tiền lương",
+        "nâng bậc lương",
+        "cải cách hành chính",
+        "thi đua",
+        "khen thưởng",
+        "văn thư",
+        "lưu trữ nhà nước",
+        "thanh niên",
+        "lao động",
+        "việc làm",
+        "bảo hiểm xã hội",
+        "bảo hiểm thất nghiệp",
+        "an toàn vệ sinh lao động",
+        "người có công",
+        "bình đẳng giới",
+        "tư pháp",
+        "hộ tịch",
+        "chứng thực",
+        "nuôi con nuôi",
+        "hòa giải ở cơ sở",
+        "trợ giúp pháp lý",
+        "phổ biến giáo dục pháp luật",
+        "văn bản quy phạm pháp luật",
+        "xử lý vi phạm hành chính",
+        "dân tộc",
+        "tín ngưỡng",
+        "tôn giáo"
+      ],
+      "function_groups": [
+        {
+          "group_id": "internal_affairs",
+          "title": "Nội vụ và chính sách lao động",
+          "source_reference": "Điều 1 khoản 1 điểm a; Điều 2 khoản 1",
+          "keywords": [
+            "nội vụ",
+            "tổ chức bộ máy",
+            "biên chế",
+            "cán bộ",
+            "công chức",
+            "viên chức",
+            "công vụ",
+            "vị trí việc làm",
+            "bổ nhiệm",
+            "tiền lương",
+            "nâng bậc lương",
+            "cải cách hành chính",
+            "thi đua",
+            "khen thưởng",
+            "văn thư",
+            "lưu trữ nhà nước",
+            "thanh niên",
+            "lao động",
+            "việc làm",
+            "bảo hiểm xã hội",
+            "bảo hiểm thất nghiệp",
+            "an toàn vệ sinh lao động",
+            "người có công",
+            "bình đẳng giới"
+          ]
+        },
+        {
+          "group_id": "justice",
+          "title": "Tư pháp",
+          "source_reference": "Điều 1 khoản 1 điểm b; Điều 2 khoản 2",
+          "keywords": [
+            "tư pháp",
+            "hộ tịch",
+            "chứng thực",
+            "nuôi con nuôi",
+            "hòa giải ở cơ sở",
+            "trợ giúp pháp lý",
+            "phổ biến giáo dục pháp luật",
+            "văn bản quy phạm pháp luật",
+            "xử lý vi phạm hành chính"
+          ]
+        },
+        {
+          "group_id": "ethnic_religion",
+          "title": "Dân tộc, tín ngưỡng, tôn giáo",
+          "source_reference": "Điều 1 khoản 1 điểm c; Điều 2 khoản 3",
+          "keywords": [
+            "dân tộc",
+            "tín ngưỡng",
+            "tôn giáo"
+          ]
+        }
+      ],
+      "source_content_status": "user_confirmed_content_20261209_and_effective_date_20261215",
+      "valid_from_provenance": {
+        "kind": "explicit_user_common_date_confirmation",
+        "confirmation_date": "2026-12-15",
+        "reference_unit_id": "VHXH",
+        "statement": "hiệu lực lấy chung như của phòng Văn hóa xã hội nhé"
+      }
+    },
+    {
+      "unit_id": "HTDTMT",
+      "unit_name": "Phòng Hạ tầng - Đô thị và Môi trường",
+      "description": "Quy hoạch, xây dựng, đô thị, giao thông, nhà ở và hạ tầng; đất đai, tài nguyên nước, môi trường, nông lâm thủy sản, thủy lợi, phòng chống thiên tai, giảm nghèo và an toàn thực phẩm nông lâm thủy sản.",
+      "valid_from": "2026-12-01",
+      "valid_to": null,
+      "authority_source": "Quy định kèm theo: Điều 1, Điều 2 lĩnh vực xây dựng, Điều 3 lĩnh vực nông nghiệp và môi trường; dự thảo. Nội dung đã được người dùng xác nhận; mốc áp dụng chung 01/12/2026 theo xác nhận hội thoại ngày 15/12/2026.",
+      "source_file": "data/reference/unit_functions/Dự thảo Quyết định quy định chức năng nhiệm vụ của phòng.doc",
+      "source_sha256": "b23b00ac87dca8fc8c293729bbbdce7a3a22623d9a2e6315ee680b808e079fdf",
+      "keywords": [
+        "xây dựng",
+        "quy hoạch",
+        "kiến trúc",
+        "hạ tầng",
+        "giao thông",
+        "nhà ở",
+        "vật liệu xây dựng",
+        "cấp nước",
+        "thoát nước",
+        "chiếu sáng đô thị",
+        "cây xanh đô thị",
+        "công sở",
+        "đất đai",
+        "tài nguyên nước",
+        "môi trường",
+        "nông nghiệp",
+        "lâm nghiệp",
+        "thủy lợi",
+        "thủy sản",
+        "phát triển nông thôn",
+        "phòng chống thiên tai",
+        "giảm nghèo",
+        "an toàn thực phẩm",
+        "nông sản",
+        "lâm sản"
+      ],
+      "function_groups": [
+        {
+          "group_id": "construction_infrastructure",
+          "title": "Xây dựng và hạ tầng đô thị",
+          "source_reference": "Quy định kèm theo: Điều 1 khoản 1 điểm a; Điều 2",
+          "keywords": [
+            "xây dựng",
+            "quy hoạch",
+            "kiến trúc",
+            "hạ tầng",
+            "giao thông",
+            "nhà ở",
+            "vật liệu xây dựng",
+            "cấp nước",
+            "thoát nước",
+            "chiếu sáng đô thị",
+            "cây xanh đô thị",
+            "công sở"
+          ]
+        },
+        {
+          "group_id": "agriculture_environment",
+          "title": "Nông nghiệp và môi trường",
+          "source_reference": "Quy định kèm theo: Điều 1 khoản 1 điểm b; Điều 3",
+          "keywords": [
+            "đất đai",
+            "tài nguyên nước",
+            "môi trường",
+            "nông nghiệp",
+            "lâm nghiệp",
+            "thủy lợi",
+            "thủy sản",
+            "phát triển nông thôn",
+            "phòng chống thiên tai",
+            "giảm nghèo",
+            "an toàn thực phẩm",
+            "nông sản",
+            "lâm sản"
+          ]
+        }
+      ],
+      "source_content_status": "user_confirmed_content_20261209_and_effective_date_20261215",
+      "valid_from_provenance": {
+        "kind": "explicit_user_common_date_confirmation",
+        "confirmation_date": "2026-12-15",
+        "reference_unit_id": "VHXH",
+        "statement": "hiệu lực lấy chung như của phòng Văn hóa xã hội nhé"
+      }
+    },
+    {
+      "unit_id": "VP",
+      "unit_name": "Văn phòng HĐND và UBND",
+      "description": "Chương trình công tác và chỉ đạo điều hành HĐND/UBND; tiếp nhận, phát hành, theo dõi văn bản; tiếp công dân, xử lý đơn, khiếu nại tố cáo; đối ngoại địa phương; kiểm soát thủ tục hành chính và quản trị nội bộ Văn phòng.",
+      "valid_from": "2026-12-01",
+      "valid_to": null,
+      "authority_source": "Điều 1 và Điều 2; bản dự thảo lấy ý kiến, chưa có số/ngày ký. Nội dung đã được người dùng xác nhận; mốc áp dụng chung 01/12/2026 theo xác nhận hội thoại ngày 15/12/2026.",
+      "source_file": "data/reference/unit_functions/QĐ quy định chức năng, nhiệm vụ của Văn phòng - lấy ý kiến.docx",
+      "source_sha256": "c69d9b52375f85b7e3e2f04c8d3666cf6afb821339128ae3c8b8f29789d26d9f",
+      "keywords": [
+        "văn phòng",
+        "chương trình công tác",
+        "kế hoạch công tác",
+        "chỉ đạo điều hành",
+        "tiếp nhận văn bản",
+        "phát hành văn bản",
+        "con dấu",
+        "thông báo kết luận",
+        "tiếp công dân",
+        "xử lý đơn",
+        "khiếu nại",
+        "tố cáo",
+        "phòng chống tham nhũng",
+        "bảo vệ bí mật nhà nước",
+        "đối ngoại",
+        "hợp tác quốc tế",
+        "đoàn công tác trong và ngoài nước",
+        "kiểm soát thủ tục hành chính",
+        "hệ thống thông tin dùng chung",
+        "nền tảng số dùng chung"
+      ],
+      "function_groups": [
+        {
+          "group_id": "office_operations",
+          "title": "Văn phòng và điều hành",
+          "source_reference": "Điều 1 điểm a; Điều 2 khoản 1",
+          "keywords": [
+            "văn phòng",
+            "chương trình công tác",
+            "kế hoạch công tác",
+            "chỉ đạo điều hành",
+            "tiếp nhận văn bản",
+            "phát hành văn bản",
+            "con dấu",
+            "thông báo kết luận",
+            "tiếp công dân",
+            "xử lý đơn",
+            "khiếu nại",
+            "tố cáo",
+            "phòng chống tham nhũng",
+            "bảo vệ bí mật nhà nước"
+          ]
+        },
+        {
+          "group_id": "foreign_affairs",
+          "title": "Đối ngoại địa phương",
+          "source_reference": "Điều 1 điểm b; Điều 2 khoản 2",
+          "keywords": [
+            "đối ngoại",
+            "hợp tác quốc tế",
+            "đoàn công tác trong và ngoài nước"
+          ]
+        },
+        {
+          "group_id": "administrative_procedures",
+          "title": "Kiểm soát thủ tục hành chính",
+          "source_reference": "Điều 1 điểm c; Điều 2 khoản 3",
+          "keywords": [
+            "kiểm soát thủ tục hành chính",
+            "hệ thống thông tin dùng chung",
+            "nền tảng số dùng chung"
+          ]
+        }
+      ],
+      "source_content_status": "user_confirmed_content_20261209_and_effective_date_20261215",
+      "keyword_suppressions": [
+        {
+          "when_any": [
+            "thông tin đối ngoại"
+          ],
+          "suppress_keywords": [
+            "đối ngoại"
+          ],
+          "source_basis": "VHXH Điều 1 khoản 1 điểm b, Điều 2 khoản 2 điểm h quy định thông tin đối ngoại; không đồng nhất cụm này với công tác đối ngoại/hợp tác quốc tế của VP."
+        }
+      ],
+      "valid_from_provenance": {
+        "kind": "explicit_user_common_date_confirmation",
+        "confirmation_date": "2026-12-15",
+        "reference_unit_id": "VHXH",
+        "statement": "hiệu lực lấy chung như của phòng Văn hóa xã hội nhé"
+      }
+    },
+    {
+      "unit_id": "VHXH",
+      "unit_name": "Phòng Văn hóa - Xã hội",
+      "description": "Giáo dục và đào tạo theo cấp học/phạm vi được giao; văn hóa, gia đình, thể thao, du lịch, quảng cáo, báo chí và thông tin cơ sở/đối ngoại; y tế, dân số, bà mẹ trẻ em, bảo trợ xã hội, BHYT và an toàn thực phẩm theo thẩm quyền. Không bao gồm cai nghiện và quản lý sau cai nghiện ma túy.",
+      "valid_from": "2026-12-01",
+      "valid_to": null,
+      "decision_number": "1870/QĐ-UBND",
+      "issued_date": "2026-11-16",
+      "authority_source": "QĐ 1870/QĐ-UBND ngày 16/11/2026: Điều 1 khoản 1 a,b,c; Điều 2 khoản 1,2,3; hiệu lực theo Điều 4 từ 01/12/2026.",
+      "source_file": "data/reference/unit_functions/1870. QĐ CNNV phòng VHXH.signed.pdf",
+      "source_sha256": "8363f4fb2958304bd42c2d18799e728a59ed002818502e5915950602bf15c205",
+      "source_content_status": "provided_signed_pdf_read_and_visually_checked",
+      "metadata_evidence": {
+        "decision_number": {
+          "page": 1,
+          "value": "1870/QĐ-UBND"
+        },
+        "issued_date": {
+          "page": 1,
+          "value": "16/11/2026"
+        },
+        "valid_from": {
+          "page": 9,
+          "reference": "Điều 4 khoản 1",
+          "quote": "Quyết định này có hiệu lực kể từ ngày 01/12/2026."
+        },
+        "replaces": {
+          "page": 9,
+          "reference": "Điều 4 khoản 2",
+          "decision_number": "613/QĐ-UBND",
+          "issued_date": "2025-11-07",
+          "expires_from": "2026-12-01"
+        }
+      },
+      "function_groups": [
+        {
+          "group_id": "education",
+          "title": "Giáo dục và đào tạo",
+          "source_reference": "Điều 1 khoản 1 điểm a; Điều 2 khoản 1",
+          "keywords": [
+            "giáo dục",
+            "mầm non",
+            "tiểu học",
+            "trung học cơ sở",
+            "trung tâm học tập cộng đồng",
+            "phổ cập giáo dục",
+            "xóa mù chữ",
+            "tuyển sinh",
+            "học phí",
+            "chi phí học tập",
+            "nhà giáo",
+            "giáo viên",
+            "trường chuẩn quốc gia",
+            "dạy thêm",
+            "học thêm",
+            "cơ sở dữ liệu giáo dục"
+          ],
+          "source_pages": [
+            2,
+            3,
+            4,
+            5,
+            6
+          ]
+        },
+        {
+          "group_id": "culture_sport_tourism",
+          "title": "Văn hóa, thể thao, du lịch và thông tin",
+          "source_reference": "Điều 1 khoản 1 điểm b; Điều 2 khoản 2",
+          "keywords": [
+            "văn hóa",
+            "gia đình",
+            "thể dục",
+            "thể thao",
+            "du lịch",
+            "quảng cáo",
+            "báo chí",
+            "phát thanh",
+            "truyền hình",
+            "thông tin cơ sở",
+            "thông tin đối ngoại",
+            "lễ hội",
+            "nghệ thuật",
+            "thư viện",
+            "photocopy",
+            "trò chơi điện tử công cộng",
+            "bạo lực gia đình",
+            "gia đình văn hóa",
+            "tổ dân phố văn hóa",
+            "hương ước",
+            "quy ước",
+            "di tích",
+            "di sản"
+          ],
+          "source_pages": [
+            2,
+            6,
+            7
+          ]
+        },
+        {
+          "group_id": "health_social_assistance",
+          "title": "Y tế, dân số và bảo trợ xã hội",
+          "source_reference": "Điều 1 khoản 1 điểm c; Điều 2 khoản 3",
+          "keywords": [
+            "y tế",
+            "khám bệnh",
+            "chữa bệnh",
+            "phục hồi chức năng",
+            "bà mẹ",
+            "trẻ em",
+            "dân số",
+            "bảo trợ xã hội",
+            "phòng chống tệ nạn xã hội",
+            "y dược cổ truyền",
+            "dược",
+            "mỹ phẩm",
+            "an toàn thực phẩm",
+            "thiết bị y tế",
+            "bảo hiểm y tế"
+          ],
+          "source_pages": [
+            2,
+            7,
+            8
+          ]
+        }
+      ],
+      "excluded_keywords": [
+        "cai nghiện ma túy",
+        "quản lý sau cai nghiện ma túy"
+      ],
+      "exclusion_source": "Điều 1 khoản 1 điểm c, trang 2: phòng chống tệ nạn xã hội không bao gồm cai nghiện ma túy và quản lý sau cai nghiện ma túy.",
+      "keyword_suppressions": [
+        {
+          "when_any": [
+            "giáo dục pháp luật"
+          ],
+          "suppress_keywords": [
+            "giáo dục"
+          ],
+          "source_basis": "NVTP Điều 1 khoản 1 điểm b có phổ biến giáo dục pháp luật; từ giáo dục trong cụm này không tự chứng minh thuộc quản lý giáo dục của VHXH."
+        }
+      ],
+      "coordination_areas": [
+        {
+          "topic": "Tài chính, tài sản và đầu tư cho giáo dục",
+          "source_pages": [
+            3
+          ],
+          "source_reference": "Điều 2 khoản 1 điểm c",
+          "role": "phối hợp với các cơ quan chuyên môn liên quan; không suy phòng chủ trì từ một từ khóa ngân sách/xây dựng"
+        },
+        {
+          "topic": "Đội ngũ nhà giáo, vị trí việc làm, tiền lương",
+          "source_pages": [
+            4,
+            5
+          ],
+          "source_reference": "Điều 2 khoản 1 điểm e,i",
+          "named_coordination_unit": "NVTP",
+          "role": "phối hợp với Phòng Nội vụ - Tư pháp"
+        },
+        {
+          "topic": "Chuyển đổi số, dữ liệu theo ngành",
+          "source_pages": [
+            6,
+            8
+          ],
+          "source_reference": "Điều 2 khoản 1 điểm m,n; khoản 3 điểm e,h",
+          "role": "theo lĩnh vực giáo dục/y tế; không dùng riêng từ công nghệ/chuyển đổi số để mặc định chuyển KT"
+        }
+      ],
+      "keywords": [
+        "giáo dục",
+        "mầm non",
+        "tiểu học",
+        "trung học cơ sở",
+        "trung tâm học tập cộng đồng",
+        "phổ cập giáo dục",
+        "xóa mù chữ",
+        "tuyển sinh",
+        "học phí",
+        "chi phí học tập",
+        "nhà giáo",
+        "giáo viên",
+        "trường chuẩn quốc gia",
+        "dạy thêm",
+        "học thêm",
+        "cơ sở dữ liệu giáo dục",
+        "văn hóa",
+        "gia đình",
+        "thể dục",
+        "thể thao",
+        "du lịch",
+        "quảng cáo",
+        "báo chí",
+        "phát thanh",
+        "truyền hình",
+        "thông tin cơ sở",
+        "thông tin đối ngoại",
+        "lễ hội",
+        "nghệ thuật",
+        "thư viện",
+        "photocopy",
+        "trò chơi điện tử công cộng",
+        "bạo lực gia đình",
+        "gia đình văn hóa",
+        "tổ dân phố văn hóa",
+        "hương ước",
+        "quy ước",
+        "di tích",
+        "di sản",
+        "y tế",
+        "khám bệnh",
+        "chữa bệnh",
+        "phục hồi chức năng",
+        "bà mẹ",
+        "trẻ em",
+        "dân số",
+        "bảo trợ xã hội",
+        "phòng chống tệ nạn xã hội",
+        "y dược cổ truyền",
+        "dược",
+        "mỹ phẩm",
+        "an toàn thực phẩm",
+        "thiết bị y tế",
+        "bảo hiểm y tế"
+      ],
+      "source_page_count": 9,
+      "valid_from_provenance": {
+        "kind": "provided_decision_text_and_user_common_date_confirmation",
+        "source_file": "data/reference/unit_functions/1870. QĐ CNNV phòng VHXH.signed.pdf",
+        "source_sha256": "8363f4fb2958304bd42c2d18799e728a59ed002818502e5915950602bf15c205",
+        "source_page": 9,
+        "source_reference": "Điều 4 khoản 1",
+        "confirmation_date": "2026-12-15"
+      }
+    }
+  ],
+  "routing_method": "per_task_keyword_evidence_v2_scope_review",
+  "routing_review_rules": [
+    {
+      "rule_id": "education_personnel",
+      "unit_ids": [
+        "VHXH",
+        "NVTP"
+      ],
+      "when_any": [
+        "giáo dục",
+        "giáo viên",
+        "nhà giáo",
+        "trường học",
+        "cơ sở giáo dục",
+        "mầm non",
+        "tiểu học",
+        "trung học cơ sở"
+      ],
+      "context_any": [
+        "vị trí việc làm",
+        "biên chế",
+        "bổ nhiệm",
+        "tiền lương",
+        "nâng bậc lương",
+        "viên chức"
+      ],
+      "source_basis": "VHXH Điều 2 khoản 1 điểm e,i, trang 4-5; NVTP Điều 2 khoản 1",
+      "review_note": "Nhiệm vụ nhân sự giáo dục cần phân biệt phần chuyên môn VHXH và phối hợp Nội vụ - Tư pháp; người duyệt chốt vai trò chủ trì/phối hợp."
+    },
+    {
+      "rule_id": "education_finance",
+      "unit_ids": [
+        "VHXH",
+        "KT"
+      ],
+      "when_any": [
+        "giáo dục",
+        "giáo viên",
+        "nhà giáo",
+        "trường học",
+        "cơ sở giáo dục",
+        "mầm non",
+        "tiểu học",
+        "trung học cơ sở"
+      ],
+      "context_any": [
+        "ngân sách",
+        "dự toán",
+        "quyết toán",
+        "tài chính",
+        "học phí"
+      ],
+      "source_basis": "VHXH Điều 2 khoản 1 điểm c, trang 3; KT Điều 2 khoản 1",
+      "review_note": "Tài chính giáo dục có phần phối hợp; không suy đơn vị chủ trì chỉ từ từ khóa giáo dục hoặc ngân sách."
+    },
+    {
+      "rule_id": "education_construction",
+      "unit_ids": [
+        "VHXH",
+        "HTDTMT",
+        "KT"
+      ],
+      "when_any": [
+        "giáo dục",
+        "giáo viên",
+        "nhà giáo",
+        "trường học",
+        "cơ sở giáo dục",
+        "mầm non",
+        "tiểu học",
+        "trung học cơ sở"
+      ],
+      "context_any": [
+        "xây dựng",
+        "quy hoạch",
+        "đất đai",
+        "đầu tư"
+      ],
+      "source_basis": "VHXH Điều 2 khoản 1 điểm c, trang 3; HTDTMT Điều 2; KT Điều 2 khoản 1",
+      "review_note": "Đầu tư/xây dựng trường học cần xác định phần việc chuyên môn và thẩm quyền, không tự gán một phòng cho nhiệm vụ nhiều lĩnh vực."
+    },
+    {
+      "rule_id": "food_safety",
+      "unit_ids": [
+        "VHXH",
+        "KT",
+        "HTDTMT"
+      ],
+      "when_any": [
+        "an toàn thực phẩm"
+      ],
+      "context_any": [],
+      "source_basis": "VHXH Điều 1 khoản 1 điểm c; KT Điều 1 khoản 1 điểm b; HTDTMT Điều 1 khoản 1 điểm b",
+      "review_note": "An toàn thực phẩm xuất hiện ở ba nguồn theo phạm vi ngành; cần căn cứ đối tượng, sản phẩm và phân công để chọn phòng."
+    },
+    {
+      "rule_id": "sector_digital",
+      "unit_ids": [
+        "VHXH",
+        "KT"
+      ],
+      "when_any": [
+        "giáo dục",
+        "y tế"
+      ],
+      "context_any": [
+        "chuyển đổi số",
+        "cơ sở dữ liệu",
+        "công nghệ thông tin",
+        "an toàn thông tin",
+        "an ninh mạng"
+      ],
+      "source_basis": "VHXH Điều 2 khoản 1 điểm m,n, khoản 3 điểm e,h, trang 6,8; KT Điều 1 khoản 1 điểm c",
+      "review_note": "Dữ liệu/chuyển đổi số giáo dục, y tế có phạm vi ngành riêng; kiểm tra vai trò phối hợp và phần loại trừ an toàn thông tin của KT."
+    },
+    {
+      "rule_id": "sector_complaints",
+      "unit_ids": [
+        "VHXH",
+        "VP",
+        "HTDTMT",
+        "KT"
+      ],
+      "when_any": [
+        "giáo dục",
+        "y tế",
+        "đất đai",
+        "xây dựng",
+        "môi trường",
+        "công thương"
+      ],
+      "context_any": [
+        "khiếu nại",
+        "tố cáo"
+      ],
+      "source_basis": "VHXH Điều 2 khoản 1 điểm k và khoản 3 điểm g; VP Điều 2 khoản 1 điểm g; chức năng kiểm tra theo ngành của KT/HTDTMT",
+      "review_note": "Khiếu nại/tố cáo chuyên ngành không mặc nhiên chuyển Văn phòng; cần phân biệt tiếp nhận/tổng hợp với giải quyết theo lĩnh vực."
+    },
+    {
+      "rule_id": "sector_legal_information",
+      "unit_ids": [
+        "VHXH",
+        "NVTP"
+      ],
+      "when_any": [
+        "giáo dục",
+        "y tế"
+      ],
+      "context_any": [
+        "giáo dục pháp luật",
+        "phổ biến pháp luật",
+        "văn bản quy phạm pháp luật"
+      ],
+      "source_basis": "VHXH Điều 2 khoản 1 điểm d và khoản 3 điểm b; NVTP Điều 2 khoản 2",
+      "review_note": "Phổ biến pháp luật theo ngành cần đọc nội dung chuyên môn; không dùng chữ giáo dục trong giáo dục pháp luật để chọn phòng giáo dục."
+    }
+  ],
+  "catalog_review": {
+    "reviewed_on_local_date": "2026-12-15",
+    "reviewer_type": "agent_source_review",
+    "expected_unit_ids": [
+      "KT",
+      "NVTP",
+      "HTDTMT",
+      "VP",
+      "VHXH"
+    ],
+    "source_document_count": 5,
+    "signed_effective_metadata_units": [
+      "VHXH"
+    ],
+    "metadata_pending_units": [
+      "KT",
+      "NVTP",
+      "HTDTMT",
+      "VP"
+    ],
+    "original_documents_modified": false,
+    "automatic_official_dispatch": false,
+    "effective_dates_confirmed_units": [
+      "KT",
+      "NVTP",
+      "HTDTMT",
+      "VP",
+      "VHXH"
+    ],
+    "effective_date_confirmation": {
+      "confirmed_by": "user_in_conversation",
+      "confirmed_on_local_date": "2026-12-15",
+      "statement": "hiệu lực lấy chung như của phòng Văn hóa xã hội nhé",
+      "effective_from": "2026-12-01",
+      "reference_unit_id": "VHXH",
+      "scope": "Mốc áp dụng chung cho 5 đơn vị trong cấu hình phân luồng; không tự suy số quyết định/ngày ban hành của 4 tài liệu còn lại.",
+      "unit_ids": [
+        "KT",
+        "NVTP",
+        "HTDTMT",
+        "VP",
+        "VHXH"
+      ]
+    },
+    "metadata_pending_reason": "Chỉ số quyết định/ngày ban hành trong bản nguồn của 4 đơn vị cũ còn thiếu; không còn thiếu mốc áp dụng cấu hình."
+  },
+  "routing_subject_ignored_phrases": [
+    "giáo dục pháp luật"
+  ],
+  "confirmed_by": "user_in_conversation",
+  "confirmed_on_local_date": "2026-12-15",
+  "common_effective_date_confirmation": {
+    "confirmed_by": "user_in_conversation",
+    "confirmed_on_local_date": "2026-12-15",
+    "statement": "hiệu lực lấy chung như của phòng Văn hóa xã hội nhé",
+    "effective_from": "2026-12-01",
+    "reference_unit_id": "VHXH",
+    "scope": "Mốc áp dụng chung cho 5 đơn vị trong cấu hình phân luồng; không tự suy số quyết định/ngày ban hành của 4 tài liệu còn lại.",
+    "unit_ids": [
+      "KT",
+      "NVTP",
+      "HTDTMT",
+      "VP",
+      "VHXH"
+    ]
+  },
+  "configuration_confirmation_basis": "Nội dung 4 phòng được người dùng xác nhận ngày 09/12/2026; nguồn VHXH đã đối chiếu QĐ 1870/QĐ-UBND; người dùng xác nhận hiệu lực chung như VHXH ngày 15/12/2026."
 }

@@ -68,6 +68,8 @@ function renderEditor() {
   if(suggestion) {
     html+=`<p class="muted small">${suggestion.abstain?'Máy chưa đưa ra phòng chính thức.':'Ứng viên cần người có thẩm quyền xác nhận.'} Điểm là số cụm từ khớp, không phải xác suất.</p>`;
     html+=suggestion.candidates.map(c=>`<div class="candidate"><strong>${esc(c.unit_name)}</strong><p>Điểm ${c.score} · ${esc(c.matched_keywords.join(', '))}</p><small>${esc(c.authority_source)}</small></div>`).join('')||'<p class="muted">Không có ứng viên đủ căn cứ.</p>';
+    html+=(suggestion.excluded_candidates||[]).map(c=>`<p class="muted small"><strong>Ngoài phạm vi tài liệu của ${esc(unitName(c.unit_id))}:</strong> ${esc(c.matched_exclusions.join(', '))}<br>${esc(c.source_basis)}</p>`).join('');
+    html+=(suggestion.review_triggers||[]).map(r=>`<div class="candidate"><strong>Cần rà chủ trì và phối hợp</strong><p>${esc(r.review_note)}</p><small>${esc(r.source_basis)}</small></div>`).join('');
     if(central()) html+=`<label>Phòng được người duyệt lựa chọn<select id="route-unit"><option value="">Từ chối gợi ý / chưa đủ căn cứ</option>${view.units.map(u=>`<option value="${esc(u.unit_id)}" ${u.unit_id===(decision?.final_unit||decision?.provisional_unit)?'selected':''}>${esc(u.unit_name)}</option>`).join('')}</select></label><button class="primary task-action" data-action="decide_route">${suggestion.preview_only?'Lưu lựa chọn tạm':'Xác nhận quyết định phòng'}</button>`;
   }
   const finalUnit=decision?.final_unit;

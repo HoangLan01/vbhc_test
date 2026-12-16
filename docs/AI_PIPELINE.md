@@ -4,6 +4,11 @@ Triển khai ngày 07/12/2026 theo yêu cầu ưu tiên có kết quả thực n
 AI chạy trên CPU, không gọi Qwen hoặc dịch vụ suy luận bên ngoài. File nguồn,
 CSV nhãn, split và dữ liệu vận hành cũ không bị thay thế.
 
+**Cập nhật đánh giá cuối trên holdout:** TEST của bản 2 tầng epoch 2 đã được
+đánh giá sau khi khóa cấu hình. Xem [PHOBERT_HELDOUT_TEST.md](PHOBERT_HELDOUT_TEST.md).
+E1 TEST F1=0,5217; E2 oracle=0,8182 nhưng chưa loại được mẫu ngoài phạm vi.
+Từ nay không dùng TEST này để chỉnh model rồi báo lại như kết quả độc lập.
+
 ## Các thành phần đang dùng
 
 - Nhận diện: PhoBERT-base, fine-tune 2 tầng encoder cuối và classifier 3 lớp:
@@ -59,7 +64,16 @@ không tự phân tích lại và tạo trùng công việc.
 ```
 
 Hai lệnh train tạo thư mục run riêng, không ghi đè. Smoke là kiểm tra phần mềm,
-không là kết quả nghiên cứu và không được triển khai vào ứng dụng. Sau run thật:
+không là kết quả nghiên cứu và không được triển khai vào ứng dụng.
+
+Để fine-tune toàn bộ PhoBERT thay vì chỉ 2 tầng cuối, dùng
+`scripts\train_task_phobert.py --train-layers 12`. Tùy chọn này cập nhật cả
+embedding, 12 tầng encoder và classifier. Vẫn chỉ dùng TRAIN để huấn luyện,
+DEV để chọn checkpoint; không mở TEST. Batch/seed/epoch/ngưỡng được giữ nguyên
+nếu không truyền tùy chọn khác. Kiểm tra RAM bằng lượt `--train-layers 12 --smoke`
+trước; kết quả smoke không được báo cáo như kết quả nghiên cứu.
+
+Sau run thật:
 
 ```powershell
 .\.venv\Scripts\python.exe scripts\deploy_task_checkpoint.py --run <thu_muc_run>

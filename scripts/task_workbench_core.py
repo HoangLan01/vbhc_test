@@ -95,12 +95,39 @@ def validate_config(config, root=ROOT):
     ids = [u.get('unit_id') for u in units]
     if not units or any(not k for k in ids) or len(ids) != len(set(ids)):
         raise ValueError('Cấu hình thiếu đơn vị hoặc mã đơn vị bị trùng.')
+    ignored = config.get('routing_subject_ignored_phrases', [])
+    if not isinstance(ignored, list) or any(not isinstance(v, str) or not v.strip() for v in ignored):
+        raise ValueError('Cụm bỏ qua khi xác định lĩnh vực phải là danh sách chữ có nội dung.')
     for u in units:
         if not u.get('authority_source') or not u.get('keywords'):
             raise ValueError('Đơn vị cần căn cứ và từ khóa chức năng.')
         p = (root/u['source_file']).resolve()
         if not p.is_relative_to(root.resolve()) or not p.is_file() or io.sha256(p) != u['source_sha256']:
             raise ValueError('Tài liệu chức năng thiếu hoặc sai hash.')
+        for field in ['keywords', 'excluded_keywords']:
+            if not isinstance(u.get(field, []), list) or any(not isinstance(v, str) or not v.strip() for v in u.get(field, [])):
+                raise ValueError('Từ khóa chức năng/loại trừ phải là danh sách cụm chữ có nội dung.')
+        for rule in u.get('keyword_suppressions', []):
+            if (not rule.get('when_any') or not rule.get('suppress_keywords')
+                    or not set(rule['suppress_keywords']).issubset(u['keywords']) or not rule.get('source_basis')):
+                raise ValueError('Quy tắc bỏ khớp từ rộng thiếu điều kiện/căn cứ hoặc dùng từ khóa chưa khai báo.')
+        for group in u.get('function_groups', []):
+            if (not group.get('group_id') or not group.get('title') or not group.get('source_reference')
+                    or not group.get('keywords') or not set(group['keywords']).issubset(u['keywords'])):
+                raise ValueError('Nhóm chức năng thiếu căn cứ hoặc chứa từ khóa ngoài phạm vi đơn vị.')
+            if any(type(page) is not int or page < 1 or page > u.get('source_page_count', page)
+                   for page in group.get('source_pages', [])):
+                raise ValueError('Trang căn cứ của nhóm chức năng không hợp lệ.')
+        if u.get('valid_from'):
+            date.fromisoformat(u['valid_from'])
+        if u.get('valid_to'):
+            date.fromisoformat(u['valid_to'])
+            if not u.get('valid_from') or u['valid_to'] < u['valid_from']:
+                raise ValueError('Khoảng hiệu lực không hợp lệ.')
+    for rule in config.get('routing_review_rules', []):
+        if (not rule.get('rule_id') or not rule.get('when_any') or not rule.get('source_basis')
+                or not rule.get('review_note') or not set(rule.get('unit_ids', [])).issubset(ids)):
+            raise ValueError('Quy tắc phối hợp thiếu căn cứ hoặc tham chiếu phòng ngoài danh mục.')
     if config.get('confirmed'):
         if not config.get('catalog_complete') or not config.get('confirmed_by'):
             raise ValueError('Cấu hình chính thức cần xác nhận danh mục đầy đủ và người xác nhận.')
@@ -120,24 +147,52 @@ def route(task, config, config_hash, as_of=''):
     def lexical(value):
         return re.sub(r'\s+', ' ', re.sub(r'[^\w\s]', ' ', normalized(value))).strip()
     text = lexical(task['fields']['task_text'])
+    def matches(word):
+        return bool(re.search(r'(?<!\w)' + re.escape(lexical(word)) + r'(?!\w)', text))
+    # Chữ giáo dục trong giáo dục pháp luật không tự tạo ngữ cảnh ngành giáo dục.
+    subject_text = text
+    for phrase in config.get('routing_subject_ignored_phrases', []):
+        subject_text = re.sub(r'(?<!\w)' + re.escape(lexical(phrase)) + r'(?!\w)', ' ', subject_text)
+    def subject_matches(word):
+        return bool(re.search(r'(?<!\w)' + re.escape(lexical(word)) + r'(?!\w)', subject_text))
     candidates = []
+    excluded = []
     for u in config['units']:
         if as_of and ((u.get('valid_from') and as_of < u['valid_from']) or
                       (u.get('valid_to') and as_of > u['valid_to'])):
             continue
-        hits = sorted({word for word in u['keywords'] if re.search(r'(?<!\w)'+re.escape(lexical(word))+r'(?!\w)', text)})
+        blocked = sorted({word for word in u.get('excluded_keywords', []) if matches(word)})
+        if blocked:
+            excluded.append(dict(unit_id=u['unit_id'], matched_exclusions=blocked,
+                                 source_basis=u.get('exclusion_source', u['authority_source'])))
+            continue
+        suppressed = {word for rule in u.get('keyword_suppressions', []) if any(matches(w) for w in rule['when_any'])
+                      for word in rule['suppress_keywords']}
+        hits = sorted({word for word in u['keywords'] if word not in suppressed and matches(word)})
         if hits:
             candidates.append(dict(unit_id=u['unit_id'], unit_name=u['unit_name'],
                 score=len(hits), matched_keywords=hits, authority_source=u['authority_source'],
-                source_file=u['source_file'], source_sha256=u['source_sha256']))
+                source_file=u['source_file'], source_sha256=u['source_sha256'],
+                matched_function_groups=[dict(group_id=g['group_id'], title=g['title'],
+                    source_reference=g['source_reference'], source_pages=g.get('source_pages', []),
+                    matched_keywords=sorted(set(g['keywords']) & set(hits)))
+                    for g in u.get('function_groups', []) if set(g['keywords']) & set(hits)]))
     candidates.sort(key=lambda c: (-c['score'], c['unit_id']))
     tied = len(candidates) > 1 and candidates[0]['score'] == candidates[1]['score']
+    review_triggers = [dict(rule_id=rule['rule_id'], unit_ids=rule['unit_ids'],
+                           source_basis=rule['source_basis'], review_note=rule['review_note'])
+                      for rule in config.get('routing_review_rules', [])
+                      if any(subject_matches(w) for w in rule['when_any']) and
+                      (not rule.get('context_any') or any(matches(w) for w in rule['context_any']))]
     draft = not config.get('confirmed') or not config.get('catalog_complete') or not as_of
-    abstain = draft or tied or not candidates
-    return dict(method='per_task_keyword_evidence_v1', units_config_sha256=config_hash,
+    abstain = draft or tied or not candidates or bool(excluded) or bool(review_triggers)
+    return dict(method=config.get('routing_method', 'per_task_keyword_evidence_v1'), units_config_sha256=config_hash,
                 routing_as_of=as_of, candidates=candidates, abstain=abstain,
                 proposed_unit='' if abstain else candidates[0]['unit_id'],
+                excluded_candidates=excluded, review_triggers=review_triggers,
                 preview_only=draft, reason='draft_or_incomplete_or_undated' if draft else
+                'documented_scope_exclusion_requires_review' if excluded else
+                'shared_function_requires_review' if review_triggers else
                 'no_match' if not candidates else 'tied_candidates' if tied else 'candidate_requires_confirmation')
 
 

@@ -16,6 +16,20 @@ import deploy_task_checkpoint as deployer
 
 
 class LocalAITests(unittest.TestCase):
+    def test_full_finetune_includes_embeddings_while_partial_keeps_them_frozen(self):
+        from types import SimpleNamespace
+        class Block:
+            def __init__(self):self.parameter=SimpleNamespace(requires_grad=False)
+            def parameters(self):return [self.parameter]
+        blocks=[Block() for _ in range(14)]
+        model=SimpleNamespace(roberta=SimpleNamespace(encoder=SimpleNamespace(layer=blocks[1:13])),
+                              classifier=blocks[13],parameters=lambda:[b.parameter for b in blocks])
+        self.assertFalse(trainer.configure_trainable(model,2))
+        self.assertFalse(blocks[0].parameter.requires_grad)
+        self.assertEqual(sum(b.parameter.requires_grad for b in blocks),3)
+        self.assertTrue(trainer.configure_trainable(model,12))
+        self.assertTrue(all(b.parameter.requires_grad for b in blocks))
+
     def test_conditional_commune_score_and_e1_e2_oracle_are_distinct(self):
         prediction=ai.decode_probabilities([.6,.1,.3])
         self.assertEqual(prediction['pred_task_present'],'0')

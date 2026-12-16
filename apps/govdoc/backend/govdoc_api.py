@@ -19,6 +19,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from services import propose_tasks, read_document, suggest_departments
 from ai_runtime import LocalAI, AIUnavailable
+from holdout_guard import source_reserved,RESERVATION
 
 ROOT = Path(__file__).resolve().parents[3]
 CENTRAL = {'admin', 'clerk'}
@@ -251,6 +252,7 @@ def create_app(data_dir=None, frontend_dir=None, ai=None):
     app = FastAPI(title='SF2026 · Điều hành văn bản', docs_url='/api/docs', openapi_url='/api/openapi.json', redoc_url=None)
     app.state.store = store
     app.state.ai = ai or LocalAI(config=None if store.directory == (ROOT/'data/operational').resolve() else {})
+    app.state.holdout_reservation_path = RESERVATION
 
     @app.middleware('http')
     async def boundary(request, call_next):
@@ -472,6 +474,8 @@ def create_app(data_dir=None, frontend_dir=None, ai=None):
     def analyze(doc_id: str, user=Depends(central)):
         with store.connect(write=True) as db:
             doc = store.document(db, user, doc_id)
+            if source_reserved(doc['source_sha256'],app.state.holdout_reservation_path):
+                raise HTTPException(409,'Tài liệu đang được giữ riêng cho holdout nghiên cứu; chỉ xử lý thủ công, chưa chạy AI.')
             if db.execute('SELECT 1 FROM analyses WHERE document_id=?', (doc_id,)).fetchone():
                 raise HTTPException(409, 'Đã có kết quả đề xuất; không tạo trùng công việc.')
             blocks = json.loads(doc['blocks_json'])

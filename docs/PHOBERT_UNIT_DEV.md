@@ -1,5 +1,8 @@
 # Kết quả PhoBERT nhận diện nhiệm vụ trên DEV
 
+Lượt full fine-tune tiếp theo được báo cáo riêng tại
+[PHOBERT_FULL_DEV.md](PHOBERT_FULL_DEV.md); lượt 2 tầng bên dưới được giữ nguyên.
+
 Ngày chạy: 07/12/2026. **Kết quả phát triển, không phải TEST cuối cùng, E3,
 E4 hoặc E5.** Không có tuyên bố chất lượng trích xuất bản ghi/phân luồng đầu cuối.
 

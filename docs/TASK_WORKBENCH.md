@@ -63,18 +63,53 @@ căn cứ điều/mục từ cấu hình. Điểm là số cụm khớp, không 
 Chọn mã phòng để ghi nhận, hoặc để trống để từ chối. Lý do/người duyệt bắt buộc.
 Không suy phòng cuối từ source_actor. Trùng điểm hoặc không có từ khóa sẽ abstain.
 
-`config/units_DRAFT_REVIEW.json` mô tả 4 đơn vị theo tài liệu người dùng cung cấp:
-Kinh tế; Nội vụ – Tư pháp; Hạ tầng – Đô thị và Môi trường; Văn phòng HĐND và UBND.
-Giữ hash file chức năng và căn cứ điều/mục. Hiện còn thiếu Văn hóa – Xã hội,
-chưa xác nhận số/ngày/hiệu lực văn bản. Vì vậy:
+`config/units.json` từ ngày 15/12/2026 có đủ tài liệu của **5 đơn vị**:
+Kinh tế; Nội vụ – Tư pháp; Hạ tầng – Đô thị và Môi trường; Văn phòng HĐND và UBND;
+Văn hóa – Xã hội. VHXH có bản PDF QĐ 1870/QĐ-UBND ngày 16/11/2026, hiệu lực
+01/12/2026; đã đối chiếu trang 1 và Điều 4 trang 9. Nội dung 4 bản trước đã
+được người dùng xác nhận; không yêu cầu gửi lại. Sau đó người dùng xác nhận
+dùng chung hiệu lực như VHXH cho cả 5 phòng: valid_from=2026-12-01.
+`catalog_complete=true`, `confirmed=true`; mốc của 4 bản cũ ghi rõ là xác nhận
+hội thoại, không tự suy số quyết định hoặc ngày ban hành. Bản tương thích
+`units_DRAFT_REVIEW.json` cũng chứa cấu hình đã xác nhận này. Vì vậy:
 
-- Mọi đề xuất từ cấu hình này mang `preview_only=true` và `abstain=true` ở bước
-  đề xuất chính thức, dù vẫn hiển thị ứng viên để xem xét.
-- Người dùng chọn phòng chỉ lưu `provisional_unit`, `final_unit` để trống.
-- Không dùng lựa chọn tạm để tính metric phân luồng hoặc coi là quyết định công vụ.
-- Không thay `config/units.json`. Muốn dùng chính thức cần cấu hình xác nhận đầy
-  đủ, confirmed_by, khoảng valid_from/valid_to và file căn cứ đúng hash; tạo phiên
-  mới với cấu hình đã xác nhận. Thiếu thời điểm áp dụng vẫn chỉ là xem thử.
+- Tạo phiên mới để dùng cấu hình này; có thể chỉ rõ `--units config/units.json`.
+  Phải nhập thời điểm áp dụng. Thiếu thời điểm vẫn chỉ là xem thử; trước
+  01/12/2026 không có đơn vị trong phiên bản danh mục này đủ hiệu lực.
+- Gợi ý rõ lĩnh vực và không còn xung đột chỉ là ứng viên cần người xác nhận;
+  khi trùng điểm, giao thoa chức năng hoặc gặp loại trừ, máy vẫn abstain.
+- Cấu hình được xác nhận cho phép người duyệt ghi quyết định phòng theo
+  workflow; không tự gán `gold_unit`, tạo metric E4 hoặc tự giao việc.
+- Không dùng quyết định tạm ở phiên cũ để tính metric như gold. Không ghi đè
+  snapshot phiên cũ hoặc tự sửa danh mục DB nghiệp vụ.
+
+### Căn cứ nhóm chức năng và các phần cần phối hợp
+
+Mỗi đơn vị có nhóm chức năng, từ khóa và căn cứ điều/mục. VHXH tách ba nhóm:
+giáo dục/đào tạo; văn hóa/thể thao/du lịch/thông tin; y tế/dân số/bảo trợ xã hội.
+Các nhóm có số trang căn cứ trong PDF. Số điểm vẫn chỉ là số cụm từ khớp,
+không phải xác suất, thẩm quyền pháp lý tự động hoặc kết quả E4.
+
+- BHYT và bảo trợ xã hội được mô tả trong nguồn VHXH; BHXH, lao động, việc
+  làm, người có công trong nguồn NVTP; giảm nghèo trong nguồn HTDTMT. Không
+  mặc định chuyển mọi việc có chữ xã hội vào VHXH.
+- Không lấy chữ giáo dục trong giáo dục pháp luật để chọn VHXH; không lấy
+  riêng chữ đối ngoại trong thông tin đối ngoại để chọn VP. Việc thống kê,
+  dữ liệu/chuyển đổi số theo ngành cũng có căn cứ riêng, không mặc định KT.
+- Nhân sự giáo dục; tài chính, đầu tư/xây dựng trường; an toàn thực phẩm;
+  chuyển đổi số theo ngành; khiếu nại/tố cáo/phổ biến pháp luật chuyên ngành
+  kích hoạt ghi chú rà chủ trì/phối hợp. Điểm cao nhất không tự quyết định
+  đơn vị chủ trì trong các trường hợp này.
+- Nguồn VHXH loại trừ cai nghiện và quản lý sau cai nghiện ma túy; nguồn KT
+  loại trừ an toàn thông tin/an ninh mạng khỏi phạm vi ứng dụng CNTT nêu ở
+  Điều 1 khoản 1 điểm c. Tool ghi căn cứ loại trừ và không đoán phòng khác.
+
+Gợi ý trả thêm `matched_function_groups`, `review_triggers` và
+`excluded_candidates`; màn hình desktop/web tham khảo hiển thị lý do phối
+hợp/loại trừ. Tạo phiên mới để nạp phiên bản danh mục mới; phiên cũ giữ nguyên
+`units_snapshot.json` và hash để không làm sai lịch sử review. Danh mục phòng
+của ứng dụng nghiệp vụ GovDoc có lưu trữ riêng, không bị ghi đè từ cập nhật
+cấu hình nghiên cứu này.
 
 ## Lưu và provenance
 

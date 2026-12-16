@@ -39,6 +39,60 @@ DERIVED_SUGGESTION_FIELDS = [
 ]
 
 
+def verified_reserved_metadata_update(root, expected_before_hash):
+    """Chỉ chấp nhận chuyển tiếp metadata đã duyệt của tài liệu holdout giữ riêng."""
+    root = Path(root).resolve()
+    try:
+        reservation_path = root / 'data/splits/research_refresh_holdout_reservation.json'
+        reservation = json.loads(reservation_path.read_text(encoding='utf-8'))
+        batch = (root / reservation['batch']).resolve()
+        if not batch.is_relative_to(root / 'data/annotations/research_refresh'):
+            return False
+        receipt = json.loads((batch / 'holdout_labels_v1/metadata_sync_manifest.json').read_text(encoding='utf-8'))
+        if receipt['status'] != 'applied' or receipt['reservation_sha256'] != sha256(reservation_path):
+            return False
+        backup = (root / receipt['before_manifest_copy']).resolve()
+        approved = (root / receipt['approved_metadata_copy']).resolve()
+        for path in [backup, approved]:
+            if not path.is_relative_to(root / 'evidence/holdout_preparation'):
+                return False
+        current = root / 'data/processed/documents_manifest.csv'
+        if (sha256(backup) != expected_before_hash or receipt['before_manifest_sha256'] != expected_before_hash
+                or sha256(current) != receipt['after_manifest_sha256']
+                or sha256(approved) != receipt['approved_metadata_sha256']):
+            return False
+        old_headers, old_rows = read_csv_rows(backup, required=True)
+        new_headers, new_rows = read_csv_rows(current, required=True)
+        _, approved_rows = read_csv_rows(approved, required=True)
+        reserved = {r['document_id'] for r in reservation['reserved_documents']}
+        if set(receipt['document_ids']) != reserved or {r['document_id'] for r in approved_rows} != reserved:
+            return False
+        if len(approved_rows) != len(reserved) or old_headers != new_headers:
+            return False
+        validate_review_identity(old_rows, new_rows)
+        approved_by_id = {r['document_id']: r for r in approved_rows}
+        new_by_id = {r['document_id']: r for r in new_rows}
+        for old in old_rows:
+            key = old['document_id']
+            updated = new_by_id[key]
+            if key not in reserved:
+                if updated != old:
+                    return False
+                continue
+            review = approved_by_id[key]
+            validate_form_values(review, approving=True)
+            datetime.strptime(review['doc_date'], '%Y-%m-%d')
+            if review['review_status'] != 'approved' or any(review[k] != old[k] for k in ['filename', 'file_sha256']):
+                return False
+            expected = dict(old)
+            expected.update({field: review[field].strip() for field in EDITABLE_FIELDS})
+            if updated != expected:
+                return False
+        return True
+    except (OSError, ValueError, KeyError, TypeError):
+        return False
+
+
 def sha256(path):
     digest = hashlib.sha256()
     with path.open('rb') as stream:

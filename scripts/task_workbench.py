@@ -29,8 +29,8 @@ class WorkbenchApp:
         root.protocol('WM_DELETE_WINDOW', self.close)
         tk.Label(root, textvariable=self.status, anchor='w', wraplength=1250).pack(fill='x', padx=8, pady=4)
         draft = not session.config.get('confirmed') or not session.config.get('catalog_complete')
-        tk.Label(root, text=('PHÂN LUỒNG XEM THỬ: tài liệu chức năng là dự thảo, thiếu Văn hóa–Xã hội; '
-                            'phòng chọn chỉ lưu tạm, chưa phải phân công chính thức.' if draft else
+        tk.Label(root, text=(f'PHÂN LUỒNG THAM KHẢO: đã nạp {len(session.config["units"])} đơn vị; '
+                            'cấu hình chưa được xác nhận đầy đủ về căn cứ/hiệu lực, phòng chọn chỉ lưu tạm.' if draft else
                             'Cấu hình phòng đã xác nhận. Mọi nhiệm vụ cần review trước phân luồng.'),
                  fg='#9c4a00', wraplength=1250, anchor='w').pack(fill='x', padx=8)
         header = tk.Frame(root)
@@ -180,6 +180,17 @@ class WorkbenchApp:
                 self.routing.insert('end', f'{candidate["unit_id"]} — {candidate["unit_name"]}\n'
                                     f'Từ khóa: {", ".join(candidate["matched_keywords"])}\n'
                                     f'Căn cứ: {candidate["authority_source"]}\n\n')
+                for group in candidate.get('matched_function_groups', []):
+                    pages = ', '.join(str(p) for p in group.get('source_pages', []))
+                    self.routing.insert('end', f'Nhóm chức năng: {group["title"]}; '
+                                        f'{group["source_reference"]}' + (f'; trang {pages}' if pages else '') + '\n')
+            for excluded in suggestion.get('excluded_candidates', []):
+                self.routing.insert('end', f'Ngoài phạm vi tài liệu của {excluded["unit_id"]}: '
+                                    f'{", ".join(excluded["matched_exclusions"])}\n'
+                                    f'Căn cứ: {excluded["source_basis"]}\n\n')
+            for review in suggestion.get('review_triggers', []):
+                self.routing.insert('end', 'Cần rà chủ trì/phối hợp: ' + review['review_note'] + '\n'
+                                    + 'Căn cứ: ' + review['source_basis'] + '\n\n')
         else:
             self.routing.insert('end', 'Chưa có gợi ý phòng. Xác nhận trường trước khi phân luồng.')
         if t.get('routing_decision'):

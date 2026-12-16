@@ -224,6 +224,19 @@ class OperationsTests(unittest.TestCase):
         self.assertEqual(response.status_code,503)
         self.assertEqual(self.client.get('/api/documents/'+doc).json()['tasks'],[])
 
+    def test_reserved_holdout_cannot_be_analyzed_but_manual_work_is_preserved(self):
+        doc=self.document()
+        with self.app.state.store.connect() as db:
+            digest=db.execute('SELECT source_sha256 FROM documents WHERE id=?',(doc,)).fetchone()[0]
+        reservation=self.directory/'reserved_holdout.json'
+        reservation.write_text(json.dumps(dict(reserved_documents=[dict(document_id='reserved_synthetic',file_sha256=digest)])))
+        self.app.state.holdout_reservation_path=reservation
+        response=self.client.post('/api/documents/'+doc+'/analyze',json={})
+        self.assertEqual(response.status_code,409)
+        self.assertIsNone(self.client.get('/api/documents/'+doc).json()['analysis'])
+        self.assertTrue(self.task(doc))
+        self.assertEqual(self.client.get('/api/documents/'+doc+'/source').status_code,200)
+
     def test_routing_suggestion_is_optional_has_grounds_and_does_not_assign(self):
         complete = self.department('GROUNDS', functions='ngân sách, tài chính', authority='Căn cứ GIẢ ĐỊNH trong test', valid_from='2020-01-01')
         self.department('UNCONFIRMED', functions='ngân sách, tài chính')

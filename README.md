@@ -2,7 +2,7 @@
 
 **Đề tài:** Trích xuất và phân luồng nhiệm vụ từ văn bản hành chính tiếng Việt.
 
-**Tình trạng:** Bộ mã khung có thể chạy; **KHÔNG chứa văn bản thực tế, dữ liệu gán nhãn, kết quả đo, huấn luyện PhoBERT hoặc LLM**. Không sử dụng file ví dụ như kết quả nghiên cứu. Đọc toàn bộ `docs/QUY_TRINH_8_MUC.md` trước khi thao tác.
+**Tình trạng:** Có pipeline dữ liệu/gán nhãn, huấn luyện PhoBERT, đánh giá E1–E4 và ứng dụng nghiệp vụ cục bộ; đây vẫn là công trình nghiên cứu đang triển khai. Kho Git chứa code, cấu hình và tài liệu. **Văn bản gốc, nhãn, trọng số model và artifact prediction/log/metric được giữ cục bộ, ngoài Git**; các số đo tổng hợp trong tài liệu ghi rõ phạm vi DEV/oracle và giới hạn. Không sử dụng file ví dụ như kết quả nghiên cứu. Đọc `docs/QUY_TRINH_8_MUC.md` trước khi thao tác.
 
 ## 0. Chuẩn bị Ubuntu / WSL / Linux
 
@@ -82,8 +82,41 @@ log và giới hạn tại [docs/PHOBERT_UNIT_DEV.md](docs/PHOBERT_UNIT_DEV.md).
 
 Chọn một văn bản train/dev hoặc mở phiên đã lưu. Máy tạo đề xuất nhiệm vụ và
 trường có nguồn; người dùng sửa/thêm/tách/gộp/loại rồi xác nhận, sau đó gợi ý
-phòng riêng từng nhiệm vụ. Bốn tài liệu chức năng hiện là dự thảo nên lựa chọn
-phòng chỉ lưu tạm. Xem `docs/TASK_WORKBENCH.md` cho cách dùng và giới hạn.
+phòng riêng từng nhiệm vụ. Danh mục đã có đủ 5 phòng; người dùng xác nhận
+áp dụng chung hiệu lực 01/12/2026 như VHXH. Cấu hình trong `config/units.json`
+đã xác nhận, vẫn cần thời điểm áp dụng và người duyệt chốt phòng từng nhiệm vụ.
+Xem `docs/TASK_WORKBENCH.md` cho căn cứ chức năng, cách dùng và giới hạn.
+
+Gold E3/E4 holdout ngày 15/12/2026 đã nghiệm thu sau QC: **61 task chuẩn và
+2 alias giữ lịch sử**, 35 task có phòng, 26 ngoài phạm vi; QC=0. Xem bản
+approved và kiểm chứng tại [docs/TASK_GOLD_E3_E4.md](docs/TASK_GOLD_E3_E4.md).
+Đã triển khai extractor PhoBERT thử trên OTA và chạy 5 đối chứng E3/E4 có
+prediction/log/hash: [docs/E3_E4_EXPERIMENTS.md](docs/E3_E4_EXPERIMENTS.md).
+Các kết quả còn giới hạn oracle/transfer; độ phủ nguồn E5 vẫn 0/24 văn bản.
+
+Gói nhãn trường TRAIN/DEV điền sẵn và fine-tune tiếp từ checkpoint OTA:
+[docs/TARGET_FIELD_FINETUNE.md](docs/TARGET_FIELD_FINETUNE.md). Có gate người
+xác nhận nhãn; chưa tự dùng đề xuất máy làm target gold để train.
+
+Người dùng đã chấp nhận gói 181 task và hoàn tất fine-tune target/đối chiếu
+DEV. Neural chưa vượt luật; kết quả và bias annotation được ghi đầy đủ tại
+[docs/TARGET_FIELD_RESULTS.md](docs/TARGET_FIELD_RESULTS.md).
+
+Lô TRAIN field bổ sung 100 đề xuất, kế thừa 181 nhãn cũ và giữ DEV:
+[docs/TRAIN_FIELD_SUPPLEMENT.md](docs/TRAIN_FIELD_SUPPLEMENT.md).
+
+Rà lô bổ sung bằng tool desktop: nhấp đúp `Mo_Tool_TRAIN_BoSung.cmd` hoặc
+chạy `.\.venv\Scripts\python.exe scripts/review_training_supplement.py`.
+
+Tool review trường và phân phòng trong cùng màn hình, tái dùng nhãn unit:
+
+```powershell
+.\.venv\Scripts\python.exe scripts\review_task_gold.py --reviewer-id META01
+```
+
+Tool giữ nguồn/PDF, cho sửa/tách/gộp task, chọn chủ trì/phối hợp và chốt chung.
+Hướng dẫn khóa gold E3/E4, độ phủ PDF và bộ chấm E5 đủ FP/FN tại
+[docs/HOLDOUT_WORKBENCH.md](docs/HOLDOUT_WORKBENCH.md).
 
 1. Chỉ sao chép văn bản được phép sử dụng vào `data/raw/` (hỗ trợ DOCX/PDF/TXT/PNG/JPG).
 2. Chạy:

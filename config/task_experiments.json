@@ -1,0 +1,18 @@
+{
+  "version": 1,
+  "E3_methods": ["rule", "phobert_ota"],
+  "E4_methods": ["rule", "embedding", "hybrid"],
+  "routing_as_of": "2026-12-15",
+  "embedding_path": "models/pretrained/multilingual-minilm",
+  "similarity_threshold": 0.35,
+  "similarity_margin": 0.05,
+  "hybrid_alpha": 0.75,
+  "parameter_origin": "predeclared_operational_defaults_not_target_DEV_optimized",
+  "target_task_TRAIN_DEV_labels_available": false,
+  "protocol": "External OTA transfer pilot for E3; zero-shot rule/semantic/hybrid E4. No target holdout tuning. Oracle inputs only; not E5.",
+  "E3_input_fields": ["task_id", "document_id", "source_text", "source_text_evidence"],
+  "E4_input_fields": ["task_id", "document_id", "task_text"],
+  "E3_learned_fields": ["task_text", "source_actor"],
+  "E3_rule_fields": ["deadline_raw", "deadline_iso", "deadline_type", "deliverable"],
+  "E3_unsupported_field": "actor_role"
+}
