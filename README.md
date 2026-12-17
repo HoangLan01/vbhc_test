@@ -4,6 +4,11 @@
 
 **Tình trạng:** Có pipeline dữ liệu/gán nhãn, huấn luyện PhoBERT, đánh giá E1–E4 và ứng dụng nghiệp vụ cục bộ; đây vẫn là công trình nghiên cứu đang triển khai. Kho Git chứa code, cấu hình và tài liệu. **Văn bản gốc, nhãn, trọng số model và artifact prediction/log/metric được giữ cục bộ, ngoài Git**; các số đo tổng hợp trong tài liệu ghi rõ phạm vi DEV/oracle và giới hạn. Không sử dụng file ví dụ như kết quả nghiên cứu. Đọc `docs/QUY_TRINH_8_MUC.md` trước khi thao tác.
 
+E5 đã có lượt chạy thật từ24 PDF và gói matching chờ đối chiếu;23 phòng
+bổ sung đã được người dùng chốt. Xem [E5 pipeline/matching](docs/E5_PIPELINE_MATCHING.md).
+Đã có [E5 chấm tự động, thăm dò](docs/E5_AUTOMATIC_RESULTS.md), không cần rà339
+hàng; kết quả có điều kiện theo bộ tham chiếu và không phải test độc lập mới.
+
 ## 0. Chuẩn bị Ubuntu / WSL / Linux
 
 ```bash
@@ -104,6 +109,13 @@ DEV. Neural chưa vượt luật; kết quả và bias annotation được ghi �
 
 Lô TRAIN field bổ sung 100 đề xuất, kế thừa 181 nhãn cũ và giữ DEV:
 [docs/TRAIN_FIELD_SUPPLEMENT.md](docs/TRAIN_FIELD_SUPPLEMENT.md).
+
+Thử nghiệm sửa head field, presence và decoder (đã train, F1 span tăng nhưng
+record EM giảm):
+[docs/TARGET_FIELD_BOUNDARY.md](docs/TARGET_FIELD_BOUNDARY.md).
+
+Phiên bản học full-span-vs-null đã train: DEV record tăng và FP giảm, nhưng
+recall chủ thể/hạn giảm; xem [kết quả structured v2](docs/TARGET_FIELD_STRUCTURED_RESULTS.md).
 
 Rà lô bổ sung bằng tool desktop: nhấp đúp `Mo_Tool_TRAIN_BoSung.cmd` hoặc
 chạy `.\.venv\Scripts\python.exe scripts/review_training_supplement.py`.

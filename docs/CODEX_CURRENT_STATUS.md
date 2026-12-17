@@ -1,5 +1,111 @@
 # Tiến độ xác nhận đến 16/11/2026
 
+## Đã có E5 tự động theo yêu cầu người dùng ngày17/12/2026
+
+Không cần339 review thủ công. Scorer tự động source IoU≥0,5 vàtoken F1≥0,5
+trong cùng tài liệu, Hungarian1-1, giữ đủ85 gold/330 prediction. Detection
+TP41/FP289/FN44, P12,42/R48,24/F1 19,76%; strict7 trường+phòng đúng5,
+strict F1 2,41%.30 test E5 qua; hash/inventory kiểm lại,29 file gốc giữ nguyên.
+Không tạo human-review/coverage giả, không TRAIN thêm. Kết quả thăm dò trên
+reference đã rà, coverage semantic còn chưa chứng nhận đầy đủ; protocol
+định nghĩa sau prediction. `docs/E5_AUTOMATIC_RESULTS.md` ghi đầy đủ giới hạn.
+
+## Phòng đã chốt, E5 pipeline/matching đã chạy ngày17/12/2026
+
+Người dùng chấp nhận đúng gói23 phòng: KT8/HTDTMT12/VP3, receipt theo lô
+riêng, không giả GUI. Reference mới116 task,85 cấp xã đủ phòng (KT32,
+HTDTMT28,VHXH16,VP7,NVTP2),31 ngoài. Mọi fields/ID/phòng cũ giữ nguyên.
+Raw pipeline complete `results/e5_pipeline/20261217_frozen_v1`:24 PDF,
+110 trang,OCR15,1.342 segment,2.088 pieces,330 prediction.94 source hash,
+6 artifact khớp; hậu kiểm freshtext khớp1.342 snapshot.29 file gốc không đổi.
+Matching mới76 cặp đề xuất,9/254 gold/output chưa ghép,339 hàng đủ inventory.
+Tool matching desktop đã mở;23 test E5 và27 hồi quy gold qua. Chưa chốt
+matching/coverage trong tool, chưa có metric E5 thật; không auto-confirm.
+`docs/E5_PIPELINE_MATCHING.md` có đường dẫn/lệnh/phạm vi đầy đủ.
+
+## Review ngoại lệ E5 đã xong ngày17/12/2026
+
+79/79 người dùng đã lưu, giữ55/loại24, META01, revision80.50 task cấp xã,
+5 ngoài;27 phòng đã chốt,23 pending.80 audit và80 backup kiểm khớp, nguồn/
+gói/config hợp lệ,29 file gốc không đổi.61 task cũ giữ nguyên;61+55 không
+trùng text hoặc chồng quote. Chưa phát hành gold ghép116, chưa E5/full110
+semantic coverage. Preview luật cho23 phòng lưu riêng, không tự chốt.
+`docs/E5_COVERAGE_REVIEW_RESULTS.md` ghi đủ số đếm/giới hạn; không rà lại79.
+
+## Desktop review E5 đã mở ngày16/12/2026
+
+Đã thay launcher HTML bằng tool desktop rà79 ngoại lệ: nguồn/PDF, sửa trường,
+chọn span, phạm vi0/1, giữ/loại, phòng tùy chọn, lưu/resume/lock/backup/audit.
+9 test qua, có GUI/PDF fixture và kiểm ảnh/DPI; cửa sổ gói thật đã mở.
+Review state riêng ở `desktop_review/`, ban đầu0/79. Không thao tác xác nhận
+thật thay người dùng; không sửa61 gold/task state cũ hoặc tự chốt độ phủ.
+
+## Đã tạo gói ngoại lệ E5 ngày16/12/2026
+
+Gói `e5_coverage_packets/20261216_source_review_v1` có79 đề xuất:40 cấp xã,
+14 cần chốt phạm vi,19 ngoài cấp xã,6 ranh giới ủy quyền/giấy mời. Tất cả
+pending; giữ61 task cũ và29 hash nguồn/gold/state theo dõi.4 test packet qua.
+Mở `Mo_Goi_Ra_DoPhu_E5.cmd`; xem `docs/E5_COVERAGE_PACKET.md`.
+Chưa phê duyệt nhãn mới, chưa semantic coverage đầy đủ110 trang/chưa E5.
+UI nghiệp vụ đã có RoutingAdvice/API gợi ý/chọn phòng riêng task; runtime
+vẫn model cũ+embedding, chưa nối structured checkpoint hoặc visual QA mới.
+
+## Audit độ phủ E5 bước đầu ngày16/12/2026
+
+24 nguồn PDF/110 trang đúng hash. Đã xem ảnh15 trang gắn cờ:7 khôngsegment
+là trắng/số trang,8 trang scan đã có OCR snapshot. Chưa rà semantic toàn110.
+Phát hiện kế hoạch399 có giao việc ở trang4–5 nhưng gold approved61 task
+không có task nào của tài liệu này. Lưu2 ví dụ đề xuất có span riêng, pending,
+không thêm gold hoặc tạo xác nhận con người.29 file theo dõi không đổi.
+E5 còn bị chặn bởi độ phủ nhãn, không chỉ checkbox trang. Xem
+`docs/E5_COVERAGE_AUDIT.md`; người dùng chỉ chạy TRAIN, Codex lo bước máy khác.
+
+## Đã kiểm chứng structured run e47578 ngày16/12/2026
+
+Run `target_field_structured_v2/20261216_141901_e47578` complete5 epoch,
+chọn epoch3, tái suy luận khớp prediction/metric. Cùng252 TRAIN/29 DEV.
+DEV field score0,5339 so với v1=0,5114; record9/29 so với5/29. FP actor
+6→2, product3→0; product EM0/11→1/11. Nhưng F1 actor0,3922→0,2163,
+hạn0,8571→0,7757. TRAIN EM actor44→31/83, hạn19→10/25, product25→18/48;
+role11→0/26. Bản mới bảo thủ hơn, bỏ sót nhiều hơn; chưa tốt hơn toàn diện.
+33 source/25 artifact hashes khớp,3.245 file theo dõi không đổi. Xem
+`docs/TARGET_FIELD_STRUCTURED_RESULTS.md`. Không train thêm/đổi model ứng dụng.
+
+## Đã chuẩn bị structured_span_v2 theo yêu cầu người dùng ngày16/12/2026
+
+`target_field_structured.py` thêm cross entropy trên toàn bộ span-vs-null,
+cùng hàm điểm decoder, bỏ consistency max-token và positive presence weight,
+shuffle TRAIN không replacement. Gold bị cắt ngang cửa sổ/multiple/too-long
+giữ BIO, không ép thành gold single-span. Không thay nhãn hoặc dùng holdout.
+44 test qua và check-data thật252 TRAIN/29 DEV đạt; **chưa train bản mới**.
+Người dùng tự train theo `docs/TARGET_FIELD_STRUCTURED.md`, run riêng
+`results/target_field_structured_v2`; chưa có bằng chứng cải thiện.
+
+## Đã kiểm chứng run boundary người dùng train ngày 16/12/2026
+
+Run `target_field_boundary_v1/20261216_134815_511213` complete 5 epoch,
+chọn epoch3 theo tiêu chí field score giữ nguyên. Tái suy luận cùng29 DEV
+khớp kết quả đã lưu. Điểm field 0,5114 so với BIO cũ0,4393; F1 span
+chủ thể/hạn/sản phẩm=0,3922/0,8571/0,1979, đều tăng. Nhưng record đúng
+5/29 so với7/29 cũ, sản phẩm EM không rỗng vẫn0/11; chưa tốt hơn toàn diện.
+TRAIN fit EM không rỗng đã tăng: actor8/83→44/83, hạn11/25→19/25,
+sản phẩm19/48→25/48. DEV sản phẩm9/11 lấy thiếu cụm;6 FP actor/3 FP sản phẩm
+trên gold trống.32 source/24 artifact hashes hợp lệ,3.243 file bảo vệ không đổi.
+Giữ model nghiệp vụ/nhãn/holdout, chưa train thêm. Xem
+`docs/TARGET_FIELD_BOUNDARY_RESULTS.md` và evidence `20261216_511213`.
+
+## Đã triển khai thử nghiệm head/presence/decoder ngày 16/12/2026
+
+`target_field_boundary.py` thêm residual BIO/head biên, presence token pool,
+loss biên/consistency và decoder B I* so với all-O có presence chung.
+Trainer bật bằng `--architecture boundary_joint_v1`, run riêng;
+comparison tự đọc architecture. Mặc định BIO cũ giữ hành vi cũ.
+
+Kiểm thử tổng hợp đã qua cả gradient, source span, mask unknown và một epoch
+trainer/checkpoint. `--check-data` thật đạt 252 TRAIN/29 DEV. Chưa train
+phiên bản mới trên dữ liệu thật, chưa có metric hoặc bằng chứng cải thiện;
+giữ lựa chọn người dùng tự train. Hướng dẫn: `docs/TARGET_FIELD_BOUNDARY.md`.
+
 > **BẢNG TRẠNG THÁI, KHÔNG PHẢI KẾT QUẢ THỰC NGHIỆM.** Mọi số liệu về dữ liệu người dùng phải kiểm chứng lại trên workspace của người dùng trước khi trích dẫn.
 
 ## Đã kiểm chứng run người dùng train trên bộ bổ sung ngày 16/12/2026

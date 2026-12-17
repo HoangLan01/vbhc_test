@@ -52,6 +52,7 @@ def validate_prediction(row, prediction, segments):
 
 
 def run(approved, checkpoint, output):
+    import importlib
     approved, checkpoint, output = approved.resolve(), checkpoint.resolve(), output.resolve()
     if not output.is_relative_to(ROOT/'results') or output.exists():
         raise ValueError('Output phải mới và nằm trong results.')
@@ -60,6 +61,12 @@ def run(approved, checkpoint, output):
     if not dev:
         raise ValueError('DEV rỗng.')
     metadata = packet.core.human.read_json(checkpoint/'target_extractor_manifest.json')
+    architecture = metadata.get('architecture', 'bio_v2')
+    modules = dict(bio_v2='target_field_model', boundary_joint_v1='target_field_boundary',
+                   structured_span_v2='target_field_structured')
+    if architecture not in modules:
+        raise ValueError('Kiến trúc checkpoint chưa được hỗ trợ.')
+    model_code = importlib.import_module(modules[architecture])
     if metadata.get('input_mode')=='quote':
         dev=[model_code.quote_view(row) for row in dev]
     completion = packet.core.human.read_json(checkpoint.parent/'completion.json')

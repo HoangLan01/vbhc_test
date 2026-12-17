@@ -1,0 +1,14 @@
+{
+  "protocol": "E5_AUTO_SOURCE_IOU_TOKEN_F1_V1",
+  "source_span_iou_min": 0.5,
+  "task_token_f1_min": 0.5,
+  "assignment": "one_to_one_Hungarian_with_unmatched_dummies_within_document",
+  "assignment_source_weight": 0.8,
+  "assignment_token_weight": 0.2,
+  "field_normalization": "NFC_and_whitespace_only",
+  "strict_record_fields": ["task_text", "source_actor", "actor_role", "deadline_raw", "deadline_iso", "deadline_type", "deliverable"],
+  "strict_record_requires_correct_unit": true,
+  "coordinate_requirement": "identical_document_location_and_full_segment_text_between_raw_and_reference_sources",
+  "evaluation_protocol_defined_after_predictions": true,
+  "independent_test": false
+}

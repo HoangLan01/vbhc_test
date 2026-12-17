@@ -48,15 +48,15 @@ def load_initial(checkpoint, root=ROOT):
     return metadata, base
 
 
-def select_thresholds(gold, cached, grid, supported, roles):
+def select_thresholds(gold, cached, grid, supported, roles, model_api=model_code):
     thresholds, metrics = {}, {}
     for field in supported:
         best = None
         for threshold in grid:
-            candidates = [model_code.decode(model_code.inference_input(row), raw,
+            candidates = [model_api.decode(model_api.inference_input(row), raw,
                 {f: threshold if f == field else .5 for f in supported}, supported, roles)
                 for row, raw in zip(gold, cached)]
-            metric = model_code.score_field(gold, candidates, field)
+            metric = model_api.score_field(gold, candidates, field)
             value = (metric['selection_score'], threshold)
             if best is None or value > best[0]:
                 best = value, metric

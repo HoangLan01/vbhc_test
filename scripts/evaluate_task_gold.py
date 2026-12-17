@@ -204,7 +204,15 @@ def main():
     if prediction_manifest.get('prediction_count')!=len(predictions):
         raise ValueError('Inventory prediction chưa đủ như manifest lượt chạy.')
     if args.experiment in {'E3','E5'}:
-        source=review.human.io.read_csv_rows(args.gold.parent.parent/'source_segments.csv',True)[1]
+        if args.experiment=='E5' and prediction_manifest.get('source_segments_path'):
+            snapshot=(review.ROOT/prediction_manifest['source_segments_path']).resolve()
+            if (not snapshot.is_relative_to(review.ROOT/'results') or
+                    review.human.io.sha256(snapshot)!=prediction_manifest.get('source_segments_sha256') or
+                    prediction_manifest['source_hashes'].get(str(snapshot.relative_to(review.ROOT)))!=prediction_manifest['source_segments_sha256']):
+                raise ValueError('Snapshot nguồn mới của E5 thiếu binding/hash.')
+            source=review.human.read_json(snapshot)
+        else:
+            source=review.human.io.read_csv_rows(args.gold.parent.parent/'source_segments.csv',True)[1]
         by_segment={r['segment_id']:r for r in source}
         for prediction in predictions:
             for refs in evidence(prediction).values():
