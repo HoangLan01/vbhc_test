@@ -1,7 +1,9 @@
 """Backend nghiệp vụ độc lập: văn bản đến, công việc, đơn vị và người xử lý."""
 import base64
 import hashlib
+import inspect
 import json
+import logging
 import secrets
 import sqlite3
 import threading
@@ -23,6 +25,7 @@ from holdout_guard import source_reserved,RESERVATION
 
 ROOT = Path(__file__).resolve().parents[3]
 CENTRAL = {'admin', 'clerk'}
+DEPARTMENT_ROLES = {'department_clerk', 'manager', 'staff'}
 COOKIE = 'sf_operations_session'
 
 
@@ -81,6 +84,9 @@ class DocumentInput(Model):
     filename: str = Field(min_length=1, max_length=200)
     content_base64: str = Field(min_length=1, max_length=28_000_000)
     ocr: bool = False
+    auto_analyze: bool = False
+    # Giao diện chạy phân tích ở nền để không treo khi văn bản dài.
+    background: bool = False
 
 
 class TaskInput(Model):
@@ -115,6 +121,36 @@ class Transition(Model):
     version: int = Field(ge=1)
     action: str
     note: str = Field(min_length=1, max_length=4000)
+
+
+class TaskRef(Model):
+    task_id: str = Field(min_length=1, max_length=64)
+    version: int = Field(ge=1)
+
+
+class SuggestedDispatch(TaskRef):
+    suggestion_id: str = Field(min_length=1, max_length=64)
+    department_id: str = Field(min_length=1, max_length=64)
+
+
+class BulkDispatch(Model):
+    """Cán bộ xác nhận một lần các gợi ý đã xem; mỗi dòng phải khớp gợi ý mới nhất."""
+    items: list[SuggestedDispatch] = Field(min_length=1, max_length=500)
+    note: str = Field(min_length=1, max_length=4000)
+
+
+class BulkCancel(Model):
+    items: list[TaskRef] = Field(min_length=1, max_length=500)
+    note: str = Field(min_length=1, max_length=4000)
+
+
+class BulkRoute(Model):
+    only_missing: bool = True
+
+
+class AnalysisJobInput(Model):
+    reanalyze: bool = False
+    note: str = Field(default='', max_length=4000)
 
 
 def check_date(value):
@@ -162,6 +198,10 @@ class Database:
                 CREATE TABLE IF NOT EXISTS analyses(
                     id TEXT PRIMARY KEY, document_id TEXT UNIQUE NOT NULL REFERENCES documents(id),
                     method TEXT NOT NULL, output_json TEXT NOT NULL, created_at TEXT NOT NULL);
+                CREATE TABLE IF NOT EXISTS reanalyses(
+                    id TEXT PRIMARY KEY, document_id TEXT NOT NULL REFERENCES documents(id),
+                    method TEXT NOT NULL, output_json TEXT NOT NULL, note TEXT NOT NULL,
+                    created_at TEXT NOT NULL, created_by INTEGER NOT NULL REFERENCES users(id));
                 CREATE TABLE IF NOT EXISTS task_ai_suggestions(
                     id TEXT PRIMARY KEY, task_id TEXT NOT NULL REFERENCES tasks(id),
                     task_version INTEGER NOT NULL, result_json TEXT NOT NULL, created_at TEXT NOT NULL);
@@ -198,8 +238,8 @@ class Database:
             return True
         if task['status'] in {'draft', 'cancelled'}:
             return False
-        if user['role'] == 'manager':
-            return task['department_id'] == user['department_id']
+        if user['role'] in {'department_clerk', 'manager'}:
+            return bool(user['department_id']) and task['department_id'] == user['department_id']
         return task['assignee_id'] == user['id']
 
     def tasks(self, db, user, doc=None):
@@ -246,11 +286,16 @@ class Database:
         return task_id
 
 
-def create_app(data_dir=None, frontend_dir=None, ai=None):
+def create_app(data_dir=None, frontend_dir=None, ai=None, pipeline='default'):
+    if pipeline not in {'default', 'research'}:
+        raise ValueError('Chế độ pipeline không hợp lệ.')
     store = Database(data_dir or ROOT / 'data/operational')
     frontend = Path(frontend_dir or ROOT / 'apps/govdoc/frontend/dist')
     app = FastAPI(title='SF2026 · Điều hành văn bản', docs_url='/api/docs', openapi_url='/api/openapi.json', redoc_url=None)
     app.state.store = store
+    if ai is None and pipeline == 'research':
+        from research_runtime import ResearchAI
+        ai = ResearchAI()
     app.state.ai = ai or LocalAI(config=None if store.directory == (ROOT/'data/operational').resolve() else {})
     app.state.holdout_reservation_path = RESERVATION
 
@@ -392,13 +437,13 @@ def create_app(data_dir=None, frontend_dir=None, ai=None):
 
     @app.post('/api/users')
     def new_user(payload: UserInput, user=Depends(admin)):
-        if payload.role not in CENTRAL | {'manager', 'staff'}:
+        if payload.role not in CENTRAL | DEPARTMENT_ROLES:
             raise ValueError('Vai trò không hợp lệ.')
         with store.connect(write=True) as db:
             if payload.department_id:
                 store.department(db, payload.department_id)
-            if payload.role in {'manager', 'staff'} and not payload.department_id:
-                raise ValueError('Cần chọn phòng cho trưởng phòng/chuyên viên.')
+            if payload.role in DEPARTMENT_ROLES and not payload.department_id:
+                raise ValueError('Cần chọn đơn vị công tác cho tài khoản thuộc phòng.')
             db.execute('INSERT INTO users(username,display_name,password_hash,role,department_id) VALUES(?,?,?,?,?)',
                        (payload.username.lower(), payload.display_name, password_hash(payload.password), payload.role, payload.department_id or None))
             store.event(db, user, 'user_created', detail={'username': payload.username, 'role': payload.role})
@@ -414,9 +459,11 @@ def create_app(data_dir=None, frontend_dir=None, ai=None):
                 if user['role'] not in CENTRAL and row['id'] not in allowed:
                     continue
                 relevant = [t for t in tasks if t['document_id'] == row['id'] and t['status'] != 'cancelled']
+                job = job_view(row['id']) if user['role'] in CENTRAL else None
                 result.append({k: row[k] for k in ('id', 'title', 'number', 'issuer', 'issued_date', 'urgency', 'filename', 'parse_error', 'created_at')} |
                               dict(task_count=len(relevant), completed=sum(t['status'] == 'completed' for t in relevant),
-                                   pending=sum(t['status'] == 'draft' for t in relevant)))
+                                   pending=sum(t['status'] == 'draft' for t in relevant),
+                                   analysis_status=job['status'] if job else ''))
             return result
 
     @app.post('/api/documents')
@@ -435,7 +482,8 @@ def create_app(data_dir=None, frontend_dir=None, ai=None):
         path.write_bytes(content)
         error = ''
         try:
-            blocks = read_document(path, payload.ocr)
+            reader = getattr(app.state.ai, 'read_document', read_document)
+            blocks = reader(path, payload.ocr)
             if not blocks:
                 error = 'Chưa đọc được nội dung; mở bản gốc hoặc tiếp nhận lại với OCR để dùng gợi ý máy.'
         except Exception:
@@ -447,7 +495,84 @@ def create_app(data_dir=None, frontend_dir=None, ai=None):
                         payload.urgency, Path(payload.filename).name, hashlib.sha256(content).hexdigest(),
                         path.name, json.dumps(blocks, ensure_ascii=False), error, now(), user['id']))
             store.event(db, user, 'document_received', identifier, detail={'source_sha256': hashlib.sha256(content).hexdigest()})
-        return {'id': identifier, 'parse_error': error}
+        response = {'id': identifier, 'parse_error': error}
+        if payload.auto_analyze and not error:
+            try:
+                if payload.background:
+                    with store.connect() as db:
+                        analysis_precheck(db, user, identifier, False)
+                    response['analysis_job'] = start_job(identifier, user)
+                else:
+                    response['analysis'] = analyze_document(identifier, user)
+            except HTTPException as exc:
+                response['analysis_error'] = exc.detail
+            except (AIUnavailable, ValueError) as exc:
+                response['analysis_error'] = str(exc)
+        return response
+
+    # ---- Phân tích nền: một job mỗi văn bản, chạy tuần tự vì model dùng chung RAM/CPU ----
+    jobs, jobs_lock, job_slot = {}, threading.Lock(), threading.Lock()
+    app.state.analysis_jobs = jobs
+    log = logging.getLogger('govdoc.analysis')
+
+    def job_view(doc_id):
+        with jobs_lock:
+            job = jobs.get(doc_id)
+            return dict(job) if job else None
+
+    def update_job(doc_id, **values):
+        with jobs_lock:
+            if doc_id in jobs:
+                jobs[doc_id].update(values, updated_at=now())
+
+    def active_jobs():
+        with jobs_lock:
+            return [j['document_id'] for j in jobs.values() if j['status'] in {'queued', 'running'}]
+
+    def start_job(doc_id, user, reanalyze=False, note=''):
+        with jobs_lock:
+            current = jobs.get(doc_id)
+            if current and current['status'] in {'queued', 'running'}:
+                raise HTTPException(409, 'Văn bản đang được phân tích; vui lòng chờ kết quả.')
+            queued = sum(j['status'] in {'queued', 'running'} for j in jobs.values())
+            jobs[doc_id] = dict(id=uuid.uuid4().hex, document_id=doc_id, status='queued', phase='queued',
+                done=0, total=0, queue_ahead=queued, reanalyze=reanalyze, started_at=now(), updated_at=now(),
+                finished_at='', result=None, error='')
+
+        def progress(phase, done, total):
+            update_job(doc_id, phase=phase, done=done, total=total)
+
+        def work():
+            with job_slot:
+                update_job(doc_id, status='running', phase='starting', queue_ahead=0)
+                try:
+                    result = analyze_document(doc_id, user, progress, reanalyze, note)
+                    update_job(doc_id, status='completed', phase='done', result=result, finished_at=now())
+                except HTTPException as exc:
+                    update_job(doc_id, status='failed', error=str(exc.detail), finished_at=now())
+                except (AIUnavailable, ValueError) as exc:
+                    update_job(doc_id, status='failed', error=str(exc), finished_at=now())
+                except Exception:
+                    log.exception('Phân tích nền thất bại: %s', doc_id)
+                    update_job(doc_id, status='failed', finished_at=now(),
+                        error='Phân tích gặp lỗi ngoài dự kiến; có thể thử lại hoặc giao việc thủ công.')
+
+        threading.Thread(target=work, name='analysis-' + doc_id[:8], daemon=True).start()
+        return job_view(doc_id)
+
+    @app.post('/api/documents/{doc_id}/analysis-job')
+    def new_analysis_job(doc_id: str, payload: AnalysisJobInput, user=Depends(central)):
+        if payload.reanalyze and not payload.note:
+            raise ValueError('Ghi lý do phân tích lại để lưu vào lịch sử.')
+        with store.connect() as db:
+            analysis_precheck(db, user, doc_id, payload.reanalyze)
+        return start_job(doc_id, user, payload.reanalyze, payload.note)
+
+    @app.get('/api/documents/{doc_id}/analysis-job')
+    def analysis_job(doc_id: str, user=Depends(central)):
+        with store.connect() as db:
+            store.document(db, user, doc_id)
+        return job_view(doc_id) or dict(document_id=doc_id, status='none')
 
     @app.get('/api/documents/{doc_id}')
     def document(doc_id: str, user=Depends(current)):
@@ -457,6 +582,22 @@ def create_app(data_dir=None, frontend_dir=None, ai=None):
             doc.pop('source_path')
             doc['tasks'] = store.tasks(db, user, doc_id)
             doc['analysis'] = dict(row) if (row := db.execute('SELECT id,method,created_at FROM analyses WHERE document_id=?', (doc_id,)).fetchone()) else None
+            if doc['analysis']:
+                latest = db.execute('SELECT method,created_at FROM reanalyses WHERE document_id=? ORDER BY rowid DESC LIMIT 1', (doc_id,)).fetchone()
+                doc['analysis']['runs'] = 1 + db.execute('SELECT COUNT(*) FROM reanalyses WHERE document_id=?', (doc_id,)).fetchone()[0]
+                if latest:
+                    doc['analysis'].update(method=latest['method'], latest_at=latest['created_at'])
+            if user['role'] in CENTRAL:
+                doc['analysis_job'] = job_view(doc_id)
+                suggestions = db.execute('''SELECT s.id, s.task_id, s.result_json FROM task_ai_suggestions s
+                    JOIN tasks t ON t.id=s.task_id AND t.version=s.task_version
+                    WHERE t.document_id=? AND t.status='draft' ORDER BY s.rowid DESC''', (doc_id,))
+                latest = {}
+                for row in suggestions:
+                    if row['task_id'] not in latest:
+                        latest[row['task_id']] = dict(json.loads(row['result_json']), suggestion_id=row['id'])
+                for task in doc['tasks']:
+                    task['routing_suggestion'] = latest.get(task['id'])
             return doc
 
     @app.get('/api/documents/{doc_id}/source')
@@ -472,25 +613,131 @@ def create_app(data_dir=None, frontend_dir=None, ai=None):
 
     @app.post('/api/documents/{doc_id}/analyze')
     def analyze(doc_id: str, user=Depends(central)):
-        with store.connect(write=True) as db:
-            doc = store.document(db, user, doc_id)
-            if source_reserved(doc['source_sha256'],app.state.holdout_reservation_path):
-                raise HTTPException(409,'Tài liệu đang được giữ riêng cho holdout nghiên cứu; chỉ xử lý thủ công, chưa chạy AI.')
-            if db.execute('SELECT 1 FROM analyses WHERE document_id=?', (doc_id,)).fetchone():
-                raise HTTPException(409, 'Đã có kết quả đề xuất; không tạo trùng công việc.')
-            blocks = json.loads(doc['blocks_json'])
-            if not blocks:
-                raise ValueError('Chưa có nội dung đã đọc. Bạn vẫn có thể tạo công việc thủ công từ bản gốc.')
+        return analyze_document(doc_id, user)
+
+    def analysis_precheck(db, user, doc_id, reanalyze=False):
+        """Điều kiện chung cho phân tích đồng bộ, nền và phân tích lại."""
+        doc = store.document(db, user, doc_id)
+        if source_reserved(doc['source_sha256'],app.state.holdout_reservation_path):
+            raise HTTPException(409,'Tài liệu đang được giữ riêng cho holdout nghiên cứu; chỉ xử lý thủ công, chưa chạy AI.')
+        analyzed = db.execute('SELECT 1 FROM analyses WHERE document_id=?', (doc_id,)).fetchone()
+        if analyzed and not reanalyze:
+            raise HTTPException(409, 'Đã có kết quả đề xuất; không tạo trùng công việc.')
+        if reanalyze and not analyzed:
+            raise ValueError('Văn bản chưa được phân tích lần nào; dùng chức năng đề xuất công việc.')
+        blocks = json.loads(doc['blocks_json'])
+        if not blocks:
+            raise ValueError('Chưa có nội dung đã đọc. Bạn vẫn có thể tạo công việc thủ công từ bản gốc.')
+        return doc, blocks
+
+    def accepts_progress(function):
+        try:
+            return 'progress' in inspect.signature(function).parameters
+        except (TypeError, ValueError):
+            return False
+
+    def analyze_document(doc_id, user, progress=None, reanalyze=False, note=''):
+        route_many = getattr(app.state.ai, 'route_many', None)
+        with store.connect() as db:
+            doc, blocks = analysis_precheck(db, user, doc_id, reanalyze)
+            departments = [dict(r) for r in db.execute('SELECT * FROM departments ORDER BY id')] if route_many else []
+        # Suy luận lâu không giữ transaction ghi SQLite, không chặn cập nhật công việc.
+        analyzer = getattr(app.state.ai, 'analyze_document', None)
+        if analyzer:
+            result = analyzer(blocks, doc_id, progress=progress) if progress and accepts_progress(analyzer) else analyzer(blocks, doc_id)
+        else:
             result = app.state.ai.analyze(blocks)
+        result.setdefault('metadata', {})['document_source_sha256'] = doc['source_sha256']
+        routing, routing_error = [], ''
+        if route_many and result['tasks']:
+            if progress:
+                progress('routing', 0, len(result['tasks']))
+            try:
+                routing = route_many(result['tasks'], departments, today())
+                if len(routing) != len(result['tasks']):
+                    raise RuntimeError('Số gợi ý phòng không khớp với số nhiệm vụ.')
+            except AIUnavailable as exc:
+                routing_error = str(exc)
+            result['metadata']['routing_error'] = routing_error
+        if progress:
+            progress('saving', 0, 0)
+        with store.connect(write=True) as db:
+            analyzed = db.execute('SELECT 1 FROM analyses WHERE document_id=?', (doc_id,)).fetchone()
+            if analyzed and not reanalyze:
+                raise HTTPException(409, 'Đã có kết quả đề xuất; không tạo trùng công việc.')
+            if reanalyze and not analyzed:
+                raise ValueError('Văn bản chưa được phân tích lần nào; dùng chức năng đề xuất công việc.')
             candidates = result['tasks']
             method = result['method']
-            db.execute('INSERT INTO analyses VALUES(?,?,?,?,?)',
-                       (uuid.uuid4().hex, doc_id, method,
-                        json.dumps(candidates if method=='local_rules_v1' else result, ensure_ascii=False), now()))
-            for candidate in candidates:
-                store.add_task(db, user, doc_id, TaskInput(**candidate), 'machine_proposal')
-            store.event(db, user, 'analysis_requested', doc_id, detail={'method': method, 'candidates': len(candidates)})
-            return {'created_tasks': len(candidates), 'method': method}
+            run_id = uuid.uuid4().hex
+            replaced, skipped = [], []
+            if reanalyze:
+                # Chỉ thay việc nháp máy tạo mà chưa ai sửa/giao (version 1). Việc đã sửa,
+                # đã giao, tạo thủ công hoặc do người hủy được giữ; không tạo lại việc trùng nguồn với chúng.
+                superseded = {r['task_id'] for r in db.execute(
+                    "SELECT task_id, detail_json FROM events WHERE document_id=? AND action='task_cancel'", (doc_id,))
+                    if 'reanalysis_id' in json.loads(r['detail_json'])}
+                kept = set()
+                for t in store.tasks(db, user, doc_id):
+                    if t['status'] == 'draft' and t['origin'] == 'machine_proposal' and t['version'] == 1:
+                        db.execute("UPDATE tasks SET status='cancelled',department_id=NULL,assignee_id=NULL,version=version+1,updated_at=? WHERE id=?",
+                                   (now(), t['id']))
+                        store.event(db, user, 'task_cancel', doc_id, t['id'], 'Thay bằng kết quả phân tích lại. ' + note,
+                                    {'previous_status': 'draft', 'reanalysis_id': run_id})
+                        replaced.append(t['id'])
+                    elif t['source_quote'] and t['id'] not in superseded:
+                        kept.add((t['source_location'], t['source_quote']))
+                skipped = [i for i, c in enumerate(candidates) if (c.get('source_location', ''), c.get('source_quote', '')) in kept]
+            bindings = []
+            for index, candidate in enumerate(candidates):
+                if index in skipped:
+                    continue
+                task_id = store.add_task(db, user, doc_id, TaskInput(**candidate), 'machine_proposal')
+                bindings.append(dict(task_id=task_id, prediction_index=index))
+            result['task_bindings'] = bindings
+            if reanalyze:
+                result['metadata'].update(replaced_task_ids=replaced, skipped_existing_indexes=skipped)
+            stored = json.dumps(candidates if method=='local_rules_v1' else result, ensure_ascii=False)
+            if reanalyze:
+                db.execute('INSERT INTO reanalyses VALUES(?,?,?,?,?,?,?)', (run_id, doc_id, method, stored, note, now(), user['id']))
+            else:
+                db.execute('INSERT INTO analyses VALUES(?,?,?,?,?)', (run_id, doc_id, method, stored, now()))
+            for binding in bindings:
+                if binding['prediction_index'] < len(routing):
+                    record_suggestion(db, user, store.task(db, user, binding['task_id']), routing[binding['prediction_index']], departments)
+            store.event(db, user, 'reanalysis_requested' if reanalyze else 'analysis_requested', doc_id, note,
+                        detail={'method': method, 'candidates': len(candidates), 'run_id': run_id,
+                                'replaced': len(replaced), 'skipped_existing': len(skipped)})
+            routed = [routing[b['prediction_index']] for b in bindings if b['prediction_index'] < len(routing)]
+            return {'created_tasks': len(bindings), 'method': method,
+                    'routed_suggestions': sum(not r['abstain'] for r in routed), 'routing_error': routing_error,
+                    'replaced_tasks': len(replaced), 'skipped_existing': len(skipped)}
+
+    @app.get('/api/tasks/{task_id}/machine-proposal')
+    def machine_proposal(task_id: str, user=Depends(current)):
+        with store.connect() as db:
+            task = store.task(db, user, task_id)
+            row = db.execute('SELECT * FROM analyses WHERE document_id=?', (task['document_id'],)).fetchone()
+            if not row or task['origin'] != 'machine_proposal':
+                return None
+            # Lần đầu nằm ở analyses; các lần phân tích lại lưu riêng, không ghi đè bản gốc.
+            runs = [row, *db.execute('SELECT * FROM reanalyses WHERE document_id=? ORDER BY rowid DESC', (task['document_id'],))]
+            for run in runs:
+                original = json.loads(run['output_json'])
+                if not isinstance(original, dict):
+                    continue
+                binding = next((b for b in original.get('task_bindings', []) if b['task_id'] == task_id), None)
+                if binding is None:
+                    continue
+                index = binding['prediction_index']
+                metadata = original.get('metadata', {})
+                predictions = metadata.get('predictions', [])
+                return dict(method=run['method'], created_at=run['created_at'],
+                    task=original['tasks'][index], prediction=predictions[index] if predictions else None,
+                    extractor=metadata.get('extractor'), phases=metadata.get('phases', []),
+                    document_source_sha256=metadata.get('document_source_sha256'),
+                    scope='MACHINE_PROPOSAL_NOT_GOLD')
+            return None
 
     @app.post('/api/documents/{doc_id}/tasks')
     def create_task(doc_id: str, payload: TaskInput, user=Depends(central)):
@@ -532,11 +779,100 @@ def create_app(data_dir=None, frontend_dir=None, ai=None):
                                         (payload.suggestion_id, task_id)).fetchone()
                 if not suggestion or suggestion['task_version'] != task['version']:
                     raise HTTPException(409, 'Gợi ý đã cũ hoặc không thuộc công việc này.')
-            db.execute("UPDATE tasks SET department_id=?,status='dispatched',assignee_id=NULL,version=version+1,updated_at=? WHERE id=?",
-                       (payload.department_id, now(), task_id))
-            store.event(db, user, 'task_dispatched', task['document_id'], task_id, payload.note,
-                        {'department_id': payload.department_id, 'decision_type': 'human_assignment', 'suggestion_id': payload.suggestion_id})
+            dispatch_task(db, user, task, payload.department_id, payload.suggestion_id, payload.note)
         return {'ok': True}
+
+    def dispatch_task(db, user, task, department_id, suggestion_id, note, decision_type='human_assignment', batch_id=''):
+        receiver = db.execute("SELECT 1 FROM users WHERE department_id=? AND role='department_clerk' AND active=1 LIMIT 1",
+                              (department_id,)).fetchone()
+        status = 'awaiting_receipt' if receiver else 'dispatched'
+        db.execute('UPDATE tasks SET department_id=?,status=?,assignee_id=NULL,version=version+1,updated_at=? WHERE id=?',
+                   (department_id, status, now(), task['id']))
+        detail = {'department_id': department_id, 'decision_type': decision_type,
+                  'suggestion_id': suggestion_id, 'requires_department_receipt': bool(receiver)}
+        if batch_id:
+            detail['batch_id'] = batch_id
+        store.event(db, user, 'task_dispatched', task['document_id'], task['id'], note, detail)
+
+    def document_task(db, user, doc_id, ref):
+        task = store.task(db, user, ref.task_id, ref.version)
+        if task['document_id'] != doc_id:
+            raise HTTPException(404, 'Công việc không thuộc văn bản này.')
+        return task
+
+    @app.post('/api/documents/{doc_id}/dispatch-suggested')
+    def dispatch_suggested(doc_id: str, payload: BulkDispatch, user=Depends(central)):
+        """Xác nhận một lần các gợi ý cán bộ đã xem; lỗi ở bất kỳ dòng nào thì không chuyển dòng nào."""
+        if len({i.task_id for i in payload.items}) != len(payload.items):
+            raise ValueError('Danh sách xác nhận có công việc trùng.')
+        batch = uuid.uuid4().hex
+        with store.connect(write=True) as db:
+            store.document(db, user, doc_id)
+            for item in payload.items:
+                task = document_task(db, user, doc_id, item)
+                if task['status'] != 'draft':
+                    raise ValueError(f'Công việc "{task["title"][:80]}" không còn ở trạng thái chờ giao.')
+                latest = db.execute('SELECT * FROM task_ai_suggestions WHERE task_id=? AND task_version=? ORDER BY rowid DESC LIMIT 1',
+                                    (task['id'], task['version'])).fetchone()
+                if not latest or latest['id'] != item.suggestion_id:
+                    raise HTTPException(409, f'Gợi ý của công việc "{task["title"][:80]}" đã thay đổi. Tải lại để xem gợi ý mới nhất.')
+                suggestion = json.loads(latest['result_json'])
+                if suggestion.get('abstain') or suggestion.get('proposed_department_id') != item.department_id:
+                    raise ValueError('Chỉ xác nhận hàng loạt các công việc có đúng một phòng được gợi ý.')
+                store.department(db, item.department_id)
+                dispatch_task(db, user, task, item.department_id, item.suggestion_id, payload.note,
+                              'human_bulk_confirmation_of_suggestion', batch)
+            store.event(db, user, 'bulk_dispatch_confirmed', doc_id, note=payload.note,
+                        detail={'batch_id': batch, 'tasks': [i.task_id for i in payload.items]})
+        return {'dispatched': len(payload.items), 'batch_id': batch}
+
+    @app.post('/api/documents/{doc_id}/tasks/cancel')
+    def cancel_drafts(doc_id: str, payload: BulkCancel, user=Depends(central)):
+        """Hủy nhiều việc nháp thừa; giữ bản ghi và lịch sử, không xóa dữ liệu."""
+        if len({i.task_id for i in payload.items}) != len(payload.items):
+            raise ValueError('Danh sách hủy có công việc trùng.')
+        batch = uuid.uuid4().hex
+        with store.connect(write=True) as db:
+            store.document(db, user, doc_id)
+            for item in payload.items:
+                task = document_task(db, user, doc_id, item)
+                if task['status'] != 'draft':
+                    raise ValueError('Hủy hàng loạt chỉ áp dụng cho công việc chưa giao đơn vị.')
+                db.execute("UPDATE tasks SET status='cancelled',department_id=NULL,assignee_id=NULL,version=version+1,updated_at=? WHERE id=?",
+                           (now(), task['id']))
+                store.event(db, user, 'task_cancel', doc_id, task['id'], payload.note,
+                            {'previous_status': 'draft', 'batch_id': batch})
+        return {'cancelled': len(payload.items), 'batch_id': batch}
+
+    @app.post('/api/documents/{doc_id}/routing-suggestions')
+    def route_document(doc_id: str, payload: BulkRoute, user=Depends(central)):
+        """Tính gợi ý phòng cho các việc nháp (mặc định: việc chưa có gợi ý hiện hành)."""
+        if active_jobs():
+            raise HTTPException(409, 'Hệ thống đang phân tích văn bản; thử lại khi phân tích xong.')
+        with store.connect() as db:
+            store.document(db, user, doc_id)
+            drafts = [t for t in store.tasks(db, user, doc_id) if t['status'] == 'draft']
+            if payload.only_missing:
+                current = {r[0] for r in db.execute('''SELECT s.task_id FROM task_ai_suggestions s
+                    JOIN tasks t ON t.id=s.task_id AND t.version=s.task_version WHERE t.document_id=?''', (doc_id,))}
+                drafts = [t for t in drafts if t['id'] not in current]
+            deps = [dict(r) for r in db.execute('SELECT * FROM departments ORDER BY id')]
+        if not drafts:
+            return dict(suggested=0, routed=0, abstained=0, skipped=0)
+        route_many = getattr(app.state.ai, 'route_many', None)
+        results = route_many(drafts, deps, today()) if route_many else [app.state.ai.route(t, deps, today()) for t in drafts]
+        if len(results) != len(drafts):
+            raise RuntimeError('Số gợi ý phòng không khớp với số nhiệm vụ.')
+        saved = []
+        with store.connect(write=True) as db:
+            for task, result in zip(drafts, results):
+                row = db.execute('SELECT * FROM tasks WHERE id=?', (task['id'],)).fetchone()
+                # Việc đã sửa/giao trong lúc tính thì bỏ qua, không gắn gợi ý cũ.
+                if row and row['status'] == 'draft' and row['version'] == task['version']:
+                    record_suggestion(db, user, dict(row), result, deps)
+                    saved.append(result)
+        return dict(suggested=len(saved), routed=sum(not r['abstain'] for r in saved),
+                    abstained=sum(bool(r['abstain']) for r in saved), skipped=len(drafts) - len(saved))
 
     @app.get('/api/tasks/{task_id}/routing-suggestions')
     def routing_suggestions(task_id: str, user=Depends(central)):
@@ -547,17 +883,22 @@ def create_app(data_dir=None, frontend_dir=None, ai=None):
 
     @app.post('/api/tasks/{task_id}/routing-suggestions')
     def save_routing_suggestions(task_id: str, user=Depends(central)):
-        with store.connect(write=True) as db:
+        with store.connect() as db:
             task = store.task(db, user, task_id)
-            deps = [dict(r) for r in db.execute('SELECT * FROM departments')]
-            result = app.state.ai.route(task, deps, today())
-            result['department_config_sha256'] = digest(json.dumps(deps,sort_keys=True,ensure_ascii=False))
-            identifier = uuid.uuid4().hex
-            db.execute('INSERT INTO task_ai_suggestions VALUES(?,?,?,?,?)',
-                       (identifier,task_id,task['version'],json.dumps(result,ensure_ascii=False),now()))
-            store.event(db,user,'routing_suggested',task['document_id'],task_id,
-                        detail={'suggestion_id':identifier,'method':result['method'],'abstain':result['abstain']})
-            return dict(result,suggestion_id=identifier)
+            deps = [dict(r) for r in db.execute('SELECT * FROM departments ORDER BY id')]
+        result = app.state.ai.route(task, deps, today())
+        with store.connect(write=True) as db:
+            store.task(db, user, task_id, task['version'])
+            return record_suggestion(db, user, task, result, deps)
+
+    def record_suggestion(db, user, task, result, departments):
+        snapshot = dict(result, department_config_sha256=digest(json.dumps(departments, sort_keys=True, ensure_ascii=False)))
+        identifier = uuid.uuid4().hex
+        db.execute('INSERT INTO task_ai_suggestions VALUES(?,?,?,?,?)',
+                   (identifier, task['id'], task['version'], json.dumps(snapshot, ensure_ascii=False), now()))
+        store.event(db, user, 'routing_suggested', task['document_id'], task['id'],
+                    detail={'suggestion_id': identifier, 'method': result['method'], 'abstain': result['abstain']})
+        return dict(snapshot, suggestion_id=identifier)
 
     @app.post('/api/tasks/{task_id}/assign')
     def assign(task_id: str, payload: Assign, user=Depends(current)):
@@ -565,6 +906,8 @@ def create_app(data_dir=None, frontend_dir=None, ai=None):
             raise HTTPException(403, 'Không có quyền phân công.')
         with store.connect(write=True) as db:
             task = store.task(db, user, task_id, payload.version)
+            if task['status'] == 'awaiting_receipt':
+                raise HTTPException(409, 'Văn thư phòng cần xác nhận nhận nhiệm vụ trước khi phân công.')
             if task['status'] != 'dispatched':
                 raise ValueError('Chỉ phân công công việc đang chờ phòng bố trí xử lý.')
             store.department(db, task['department_id'])
@@ -581,6 +924,8 @@ def create_app(data_dir=None, frontend_dir=None, ai=None):
         with store.connect(write=True) as db:
             task = store.task(db, user, task_id, payload.version)
             action = payload.action
+            if action == 'receive' and user['role'] != 'department_clerk':
+                raise HTTPException(403, 'Chỉ văn thư của phòng được chuyển nhiệm vụ mới xác nhận nhận.')
             if action in {'recall', 'cancel'}:
                 if user['role'] not in CENTRAL:
                     raise HTTPException(403, 'Chỉ văn thư/quản trị được thu hồi hoặc hủy.')
@@ -592,7 +937,8 @@ def create_app(data_dir=None, frontend_dir=None, ai=None):
                 db.execute('UPDATE tasks SET status=?,department_id=NULL,assignee_id=NULL,version=version+1,updated_at=? WHERE id=?',
                            (status, now(), task_id))
             else:
-                transitions = {'start': ({'assigned', 'returned'}, 'in_progress'),
+                transitions = {'receive': ({'awaiting_receipt'}, 'dispatched'),
+                               'start': ({'assigned', 'returned'}, 'in_progress'),
                                'submit': ({'in_progress'}, 'submitted'),
                                'approve': ({'submitted'}, 'completed'), 'return': ({'submitted'}, 'returned')}
                 if action not in transitions or task['status'] not in transitions[action][0]:
@@ -620,7 +966,8 @@ def create_app(data_dir=None, frontend_dir=None, ai=None):
         with store.connect() as db:
             tasks = [t for t in store.tasks(db, user) if t['status'] != 'cancelled']
             docs = db.execute('SELECT COUNT(*) FROM documents').fetchone()[0] if user['role'] in CENTRAL else len({t['document_id'] for t in tasks})
-            return dict(documents=docs, tasks=len(tasks), pending=sum(t['status'] in {'draft', 'dispatched', 'assigned'} for t in tasks),
+            return dict(documents=docs, tasks=len(tasks), pending=sum(t['status'] in {'draft', 'awaiting_receipt', 'dispatched', 'assigned'} for t in tasks),
+                        awaiting_receipt=sum(t['status'] == 'awaiting_receipt' for t in tasks),
                         in_progress=sum(t['status'] in {'in_progress', 'returned'} for t in tasks),
                         submitted=sum(t['status'] == 'submitted' for t in tasks), completed=sum(t['status'] == 'completed' for t in tasks),
                         overdue=sum(bool(t['due_date'] and t['due_date'] < today() and t['status'] != 'completed') for t in tasks))

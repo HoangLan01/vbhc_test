@@ -124,6 +124,43 @@ class OperationsTests(unittest.TestCase):
         self.assertEqual(self.task_state(tid)['status'],'completed')
         self.assertEqual(staff.get('/api/dashboard').json()['completed'],1)
 
+    def test_department_clerk_receives_only_own_department_before_assignment(self):
+        department, other_department = self.department(), self.department('OTHER')
+        invalid = self.client.post('/api/users', json=dict(username='missing_department', display_name='Kiểm thử',
+            password='test-password-1234', role='department_clerk'))
+        self.assertEqual(invalid.status_code, 400)
+        receiver, _ = self.account('department_clerk', 'department_clerk', department)
+        outsider, _ = self.account('outside_clerk', 'department_clerk', other_department)
+        manager, _ = self.account('manager', 'manager', department)
+        staff, staff_id = self.account('worker', 'staff', department)
+        doc = self.document()
+        task_id = self.task(doc)
+        self.dispatch(task_id, department)
+        task = self.task_state(task_id)
+        self.assertEqual(task['status'], 'awaiting_receipt')
+        self.assertEqual(receiver.get('/api/dashboard').json()['awaiting_receipt'], 1)
+        self.assertEqual(receiver.get(f'/api/documents/{doc}/source').status_code, 200)
+        self.assertEqual(outsider.get(f'/api/documents/{doc}/source').status_code, 404)
+        endpoint = '/api/tasks/' + task_id
+        receipt = dict(version=task['version'], action='receive', note='Đã nhận tài liệu tổng hợp.')
+        assignment = dict(version=task['version'], user_id=staff_id, note='Giao chuyên viên.')
+        self.assertEqual(outsider.post(endpoint + '/transition', json=receipt).status_code, 404)
+        self.assertEqual(manager.post(endpoint + '/transition', json=receipt).status_code, 403)
+        self.assertEqual(manager.post(endpoint + '/assign', json=assignment).status_code, 409)
+        self.assertEqual(receiver.post(endpoint + '/assign', json=assignment).status_code, 403)
+        self.assertEqual(receiver.get('/api/ai/status').status_code, 200)
+        self.assertEqual(receiver.post(f'/api/documents/{doc}/analyze', json={}).status_code, 403)
+        self.post('/tasks/' + task_id + '/transition', receipt, receiver)
+        self.assertEqual(receiver.post(endpoint + '/transition', json=receipt).status_code, 409)
+        self.assertEqual(self.task_state(task_id)['status'], 'dispatched')
+        self.assertEqual(receiver.get('/api/dashboard').json()['awaiting_receipt'], 0)
+        self.assertEqual(self.task_state(task_id)['assignee_id'], None)
+        self.assign(task_id, staff_id, manager)
+        self.assertEqual(staff.get('/api/tasks').json()[0]['status'], 'assigned')
+        history = receiver.get(f'/api/documents/{doc}/history').json()
+        events = [e for e in history if e['action'] == 'task_receive']
+        self.assertEqual([e['actor_name'] for e in events], ['department_clerk'])
+
     def test_recall_revokes_source_access_then_allows_edit_and_new_dispatch(self):
         unit = self.department()
         staff, uid = self.account('staff','staff',unit)

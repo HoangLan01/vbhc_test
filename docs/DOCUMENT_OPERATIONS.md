@@ -48,16 +48,18 @@ cứu làm thư mục dữ liệu vận hành.
 
 ## Sử dụng cho nghiệp vụ
 
-1. **Quản trị:** tạo các đơn vị thật trong Cơ cấu đơn vị; cấp tài khoản văn thư,
-   trưởng phòng và chuyên viên. Chưa tự nạp cơ cấu từ file cấu hình dự thảo.
-2. **Văn thư:** tiếp nhận PDF/DOCX/TXT, ghi trích yếu, số ký hiệu, cơ quan ban
+1. **Quản trị** khai báo cơ cấu đơn vị và cấp tài khoản trong mục **Người dùng**.
+   Chọn **Văn thư phòng** và đúng **Đơn vị công tác** cho người tiếp nhận của phòng.
+2. **Văn thư cơ quan** tiếp nhận PDF/DOCX/TXT, ghi trích yếu, số ký hiệu, cơ quan ban
    hành, ngày và độ khẩn. Khi cần, bật OCR cho PDF scan.
 3. **Lập công việc:** đọc bản gốc, tạo một hoặc nhiều công việc với nội dung,
    hạn xử lý và kết quả cần có. Có thể yêu cầu máy đề xuất công việc, rồi sửa
    danh sách trước khi giao. Không có bước gán nhãn dữ liệu.
 4. **Chuyển phòng:** người có quyền chọn đơn vị chủ trì cho từng công việc,
    ghi ý kiến và chuyển xử lý. Mỗi công việc được chuyển độc lập.
-5. **Trưởng phòng:** nhận công việc của phòng, phân công chuyên viên cùng phòng.
+5. **Văn thư phòng** mở **Xem nhiệm vụ chờ nhận**, xem nguồn và bấm **Xác nhận nhận
+   nhiệm vụ**. Trưởng phòng sau đó phân công chuyên viên cùng phòng. Nếu phòng
+   chưa có văn thư hoạt động, nhiệm vụ chuyển thẳng sang **Chờ phân công**.
 6. **Chuyên viên:** xem công việc được giao và toàn văn tài liệu liên quan;
    bắt đầu xử lý, ghi kết quả và báo cáo hoàn thành.
 7. **Nghiệm thu:** trưởng phòng/văn thư/quản trị nghiệm thu hoặc yêu cầu bổ sung.
@@ -81,14 +83,17 @@ người dùng vẫn chọn phòng và ghi ý kiến chuyển. Không suy phòng
 | Vai trò | Quyền nghiệp vụ |
 |---|---|
 | Quản trị | Cơ cấu đơn vị, cấp tài khoản và toàn bộ nghiệp vụ văn thư |
-| Văn thư | Tiếp nhận văn bản, lập/sửa công việc chờ giao, chuyển phòng, theo dõi, thu hồi/hủy, nghiệm thu |
+| Văn thư cơ quan | Tiếp nhận văn bản, lập/sửa công việc chờ giao, chuyển phòng, theo dõi, thu hồi/hủy, nghiệm thu |
+| Văn thư phòng | Xem nhiệm vụ và nguồn thuộc phòng mình, xác nhận nhận và theo dõi |
 | Trưởng phòng | Công việc thuộc phòng mình; phân công chuyên viên cùng phòng, theo dõi, nghiệm thu/yêu cầu bổ sung |
 | Chuyên viên | Chỉ công việc được giao cho mình; bắt đầu xử lý và báo cáo hoàn thành |
 
 Phòng/chuyên viên được xem toàn văn nguồn nếu được xem ít nhất một công việc
 thuộc văn bản. API chi tiết và lịch sử vẫn lọc các công việc khác theo quyền.
 
-Vòng đời công việc:
+Nhiệm vụ mới gửi tới phòng có văn thư hoạt động đi qua **Chờ văn thư phòng
+nhận** trước **Chờ phân công**. Lịch sử ghi tài khoản và giờ nhận. Công việc
+đã gửi theo luồng trước đó tiếp tục từ trạng thái hiện tại.
 
 ```text
 Chờ giao đơn vị → Chờ phân công → Đã giao chuyên viên → Đang xử lý
@@ -112,13 +117,19 @@ qua endpoint có xác thực, không mount công khai thư mục dữ liệu. Ng
 kiểm tra SHA-256 khi mở. Nhật ký nghiệp vụ lưu actor, thời gian, ý kiến và hành
 động; DB có trigger cấm UPDATE/DELETE nhật ký qua ứng dụng.
 
-Backend không import `workflow.py`, `task_workbench_core.py`, không đọc corpus,
-split hoặc nhãn nghiên cứu. Khởi tạo được trên thư mục trống. Phiên cũ và dữ liệu
+Luồng nghiệp vụ mặc định không import `workflow.py`, `task_workbench_core.py`,
+không đọc corpus, split hoặc nhãn nghiên cứu. Khởi tạo được trên thư mục trống. Phiên cũ và dữ liệu
 nghiên cứu được giữ nguyên, không tự nhập vào ứng dụng vận hành.
 
 Đề xuất tự động hiện dùng PhoBERT nhận diện kết hợp luật trích trường theo cấu
 hình `config/ai_runtime.json`. Kết quả máy được lưu riêng trong bảng `analyses`,
 không bị sửa theo nội dung người dùng điều chỉnh. Không gọi Qwen, API/LLM/cloud.
+
+Bản thử ngày17/12/2026 chọn riêng bằng `--pipeline research`: adapter nạp
+helper suy luận/đọc PDF của nghiên cứu, dùng extractor structured và routing
+hybrid. Không đọc corpus/gold/split; dữ liệu vận hành thử ở thư mục riêng.
+Xem [RESEARCH_PIPELINE_APP.md](RESEARCH_PIPELINE_APP.md) và launcher
+`Mo_App_Pipeline_Moi.cmd`. Lệnh mặc định vẫn dùng cấu hình cũ.
 
 Đây là phiên bản chạy localhost. Mật khẩu băm scrypt, cookie HttpOnly và
 SameSite=Strict, CSRF, giới hạn đăng nhập sai, hết hạn phiên sau 8 giờ. Chưa

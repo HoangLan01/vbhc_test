@@ -1,0 +1,16 @@
+{
+  "documents": "data/annotations/research_refresh/20261207_074912_493f94d5/holdout_labels_v1/task_gold_review_v1/source_documents.csv",
+  "detector": "results/phobert_detection_cv/20261222_155322_final_w4_e5_90ff69/checkpoint",
+  "detector_manifest_sha256": "661ceda629661961b2667a14b4164104989858995a78ffcf93242c711f7b2d96",
+  "extractor": "results/target_field_structured_v2/20261216_141901_e47578/checkpoint",
+  "embedding": "models/pretrained/multilingual-minilm",
+  "routing_method": "hybrid",
+  "routing_as_of": "2026-12-15",
+  "similarity_threshold": 0.35,
+  "similarity_margin": 0.05,
+  "hybrid_alpha": 0.75,
+  "threads": 4,
+  "previous_lock": "evidence/e5_pipeline/20261217_frozen_v1/selection_lock.json",
+  "previous_run": "results/e5_pipeline/20261217_frozen_v1",
+  "scope": "EXPLORATORY_END_TO_END_SECOND_RUN_GROUPCV_DETECTOR_ON_PREVIOUSLY_EXAMINED_DOCUMENTS_NOT_NEW_INDEPENDENT_TEST"
+}

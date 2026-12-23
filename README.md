@@ -9,6 +9,11 @@ bổ sung đã được người dùng chốt. Xem [E5 pipeline/matching](docs/E
 Đã có [E5 chấm tự động, thăm dò](docs/E5_AUTOMATIC_RESULTS.md), không cần rà339
 hàng; kết quả có điều kiện theo bộ tham chiếu và không phải test độc lập mới.
 
+Bản thử nối pipeline nghiên cứu vào app: mở `Mo_App_Pipeline_Moi.cmd`, vào
+`http://127.0.0.1:8766`. Detector PhoBERT → trích trường structured → routing
+hybrid có cán bộ xác nhận, dùng thư mục vận hành thử riêng. Hướng dẫn và giới
+hạn: [RESEARCH_PIPELINE_APP.md](docs/RESEARCH_PIPELINE_APP.md).
+
 ## 0. Chuẩn bị Ubuntu / WSL / Linux
 
 ```bash

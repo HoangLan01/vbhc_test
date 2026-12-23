@@ -1,5 +1,16 @@
 # Hành động Codex nên thực hiện khi nhận bàn giao
 
+## Sau yêu cầu commit/push và nối thử app ngày 17/12/2026
+
+Bản nghiên cứu đã push `e018559` lên origin/main; nhánh hiện hành
+`feat/research-pipeline-app` có adapter/app/test/hướng dẫn chưa commit.
+Không commit tiếp khi người dùng chưa yêu cầu. Mở `Mo_App_Pipeline_Moi.cmd`
+để dùng DB thử riêng, cổng8766. Đọc `docs/RESEARCH_PIPELINE_APP.md`.
+Không đổi model/ngưỡng, không train, không sửa gold hoặc bỏ guard holdout.
+Giữ code E5 cũ vì 94 hash source hiện vẫn khớp. Đã smoke model thật trên
+nguồn tổng hợp đến nghiệm thu; visual QA còn thiếu do browser host unavailable.
+Tiếp tục từ adapter, không xây lại app hoặc gọi trial đã nghiệm thu công vụ.
+
 ## Sau yêu cầu bỏ339 review thủ công, vẫn giữ E5 ngày17/12/2026
 
 Người dùng đã yêu cầu dùng bộ chấm tự động, không rà339 hàng. Đã làm và

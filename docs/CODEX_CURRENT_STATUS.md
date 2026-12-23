@@ -1,5 +1,18 @@
 # Tiến độ xác nhận đến 16/11/2026
 
+## Thử nối pipeline vào app ngày 17/12/2026
+
+Đã commit/push bản nghiên cứu `e018559` lên main (368 test và frontend build
+đạt trước commit). Tích hợp thử ở nhánh `feat/research-pipeline-app`, thay đổi
+mới để người dùng xem, chưa commit/push. Adapter riêng `research_runtime.py`
+dùng detector hiện có + structured_span_v2 + routing hybrid có ánh xạ phòng
+nghiệp vụ; giữ nguyên code/hash lượt E5, nhãn/model/split và guard holdout.
+Launcher `Mo_App_Pipeline_Moi.cmd` dùng cổng8766/DB thử riêng ngoài Git.
+Toàn bộ376 test,frontend build và smoke HTTP model thật đạt; smoke đi
+đến nghiệm thu sau trả bổ sung, prediction gốc được giữ.94 source hash E5 và
+artifact cũ khớp. Chưa visual QA vì browser host unavailable. Xem
+`docs/RESEARCH_PIPELINE_APP.md`. Không coi smoke là số đo chất lượng mới.
+
 ## Đã có E5 tự động theo yêu cầu người dùng ngày17/12/2026
 
 Không cần339 review thủ công. Scorer tự động source IoU≥0,5 vàtoken F1≥0,5

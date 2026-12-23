@@ -13,6 +13,7 @@ paper/
 *.log
 .env
 data/operational/
+data/operational_research_trial/
 apps/govdoc/frontend/node_modules/
 apps/govdoc/frontend/dist/
 data/reference/

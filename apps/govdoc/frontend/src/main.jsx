@@ -2,15 +2,18 @@ import React, { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import "./style.css";
 import "./operations.css";
+import "./polish.css";
 
 const roleNames = {
   admin: "Quản trị",
-  clerk: "Văn thư",
+  clerk: "Văn thư cơ quan",
+  department_clerk: "Văn thư phòng",
   manager: "Trưởng phòng",
   staff: "Chuyên viên",
 };
 const statuses = {
   draft: "Chờ giao đơn vị",
+  awaiting_receipt: "Chờ văn thư phòng nhận",
   dispatched: "Chờ phân công",
   assigned: "Đã giao chuyên viên",
   in_progress: "Đang xử lý",
@@ -26,6 +29,7 @@ const events = {
   task_created: "Thêm công việc",
   task_updated: "Cập nhật nội dung",
   task_dispatched: "Chuyển đơn vị xử lý",
+  task_receive: "Văn thư phòng đã nhận nhiệm vụ",
   task_assigned: "Phân công chuyên viên",
   task_start: "Bắt đầu xử lý",
   task_submit: "Báo cáo hoàn thành",
@@ -33,7 +37,41 @@ const events = {
   task_return: "Yêu cầu bổ sung",
   task_recall: "Thu hồi công việc",
   task_cancel: "Hủy công việc",
+  reanalysis_requested: "Phân tích lại văn bản",
+  bulk_dispatch_confirmed: "Xác nhận chuyển phòng hàng loạt",
 };
+// Các bước của phân tích nền, hiển thị cho cán bộ theo dõi.
+const phases = {
+  queued: "Đang xếp hàng chờ xử lý",
+  starting: "Đang khởi động",
+  waiting_model: "Chờ mô hình sẵn sàng",
+  loading_detector: "Nạp mô hình nhận diện nhiệm vụ",
+  detection: "Nhận diện nhiệm vụ trong văn bản",
+  loading_extractor: "Nạp mô hình trích xuất",
+  extraction: "Trích xuất nội dung, thời hạn, sản phẩm",
+  routing: "Gợi ý phòng xử lý theo chức năng",
+  saving: "Lưu kết quả",
+  done: "Hoàn tất",
+};
+const steps = [
+  ["Nhận diện", ["queued", "starting", "waiting_model", "loading_detector", "detection"]],
+  ["Trích xuất", ["loading_extractor", "extraction"]],
+  ["Gợi ý phòng", ["routing"]],
+  ["Lưu kết quả", ["saving", "done"]],
+];
+function jobPercent(job) {
+  const f = job.total ? job.done / job.total : 0;
+  const base = {
+    queued: 2, starting: 3, waiting_model: 4, loading_detector: 6,
+    loading_extractor: 58, routing: 92, saving: 97, done: 100,
+  };
+  if (job.phase === "detection") return 8 + f * 47;
+  if (job.phase === "extraction") return 60 + f * 30;
+  return base[job.phase] ?? 5;
+}
+const isActive = (job) => job && ["queued", "running"].includes(job.status);
+const hasSuggestion = (t) =>
+  Boolean(t.routing_suggestion && !t.routing_suggestion.abstain && t.routing_suggestion.proposed_department_id);
 let csrf = "";
 async function api(path, method = "GET", body) {
   const response = await fetch("/api" + path, {
@@ -42,7 +80,8 @@ async function api(path, method = "GET", body) {
     headers: { "Content-Type": "application/json", "X-CSRF-Token": csrf },
     ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
   });
-  const data = await response.json();
+  // Máy chủ lỗi có thể trả HTML; không để lỗi phân tích JSON che mất thông báo.
+  const data = await response.json().catch(() => ({}));
   if (!response.ok) {
     if (response.status === 401 && path !== "/login")
       window.dispatchEvent(new Event("session-expired"));
@@ -105,6 +144,29 @@ function Icon({ name, size = 19 }) {
         <path d="m15 15 6 6" />
       </>
     ),
+    spark: (
+      <>
+        <path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5 18 18M6 18l2.5-2.5M15.5 8.5 18 6" />
+      </>
+    ),
+    route: (
+      <>
+        <circle cx="6" cy="6" r="2.5" />
+        <circle cx="18" cy="18" r="2.5" />
+        <path d="M8.5 6H15a3 3 0 0 1 0 6H9a3 3 0 0 0 0 6h6.5" />
+      </>
+    ),
+    refresh: (
+      <>
+        <path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7" />
+      </>
+    ),
+    alert: (
+      <>
+        <path d="M12 3 2 20h20Z" />
+        <path d="M12 10v4M12 17h.01" />
+      </>
+    ),
   };
   return (
     <svg
@@ -128,7 +190,7 @@ const Badge = ({ status, children }) => (
       "badge " +
       (status === "completed"
         ? "ok"
-        : ["draft", "submitted", "returned"].includes(status)
+        : ["draft", "awaiting_receipt", "submitted", "returned"].includes(status)
           ? "warn"
           : "")
     }
@@ -250,7 +312,12 @@ function Login({ onLogin, notify }) {
   );
 }
 
-function Modal({ title, onClose, children }) {
+function Modal({ title, onClose, children, wide = false }) {
+  useEffect(() => {
+    const escape = (e) => e.key === "Escape" && onClose();
+    window.addEventListener("keydown", escape);
+    return () => window.removeEventListener("keydown", escape);
+  }, [onClose]);
   return (
     <div
       className="modal-backdrop"
@@ -262,7 +329,7 @@ function Modal({ title, onClose, children }) {
         role="dialog"
         aria-modal="true"
         aria-label={title}
-        className="modal"
+        className={"modal " + (wide ? "modal-wide" : "")}
       >
         <div className="heading">
           <h2>{title}</h2>
@@ -276,7 +343,11 @@ function Modal({ title, onClose, children }) {
   );
 }
 function Intake({ onClose, onSuccess, run }) {
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState(false),
+    [research, setResearch] = useState(false);
+  useEffect(() => {
+    api("/ai/status").then((status) => setResearch(status.pipeline === "research_trial")).catch(() => {});
+  }, []);
   async function submit(e) {
     e.preventDefault();
     const form = new FormData(e.target),
@@ -292,15 +363,17 @@ function Intake({ onClose, onSuccess, run }) {
         reader.readAsDataURL(file);
       });
       const payload = Object.fromEntries(
-        [...form].filter(([k]) => !["file", "ocr"].includes(k)),
+        [...form].filter(([k]) => !["file", "ocr", "auto_analyze"].includes(k)),
       );
       const result = await api("/documents", "POST", {
         ...payload,
         filename: file.name,
         content_base64: content,
         ocr: form.has("ocr"),
+        auto_analyze: form.has("auto_analyze"),
+        background: true,
       });
-      await onSuccess(result.id);
+      await onSuccess(result);
       onClose();
     });
     setBusy(false);
@@ -348,8 +421,17 @@ function Intake({ onClose, onSuccess, run }) {
           <input name="ocr" type="checkbox" />
           Đọc nội dung bằng OCR khi tài liệu PDF là bản scan
         </label>
-        <button className="primary" disabled={busy}>
-          {busy ? "Đang tiếp nhận tài liệu…" : "Tiếp nhận văn bản"}
+        {research && (
+          <label className="check highlight-check">
+            <input name="auto_analyze" type="checkbox" defaultChecked />
+            <span>
+              <strong>Tự nhận diện nhiệm vụ và gợi ý phòng xử lý</strong>
+              <small>Chạy nền sau khi tải lên; bạn có thể tiếp tục làm việc và theo dõi tiến độ.</small>
+            </span>
+          </label>
+        )}
+        <button className="primary wide" disabled={busy}>
+          {busy ? "Đang tải văn bản lên…" : "Tiếp nhận văn bản"}
         </button>
       </form>
     </Modal>
@@ -425,9 +507,10 @@ function TaskEditor({ task, onSave, onClose, busy }) {
   );
 }
 
-function RoutingAdvice({ taskId, onSelect, run }) {
-  const [result, setResult] = useState(null),
+function RoutingAdvice({ taskId, savedSuggestion, onSelect, run }) {
+  const [requested, setResult] = useState(null),
     [busy, setBusy] = useState(false);
+  const result = requested || savedSuggestion;
   async function suggest() {
     setBusy(true);
     await run(async () =>
@@ -445,7 +528,7 @@ function RoutingAdvice({ taskId, onSelect, run }) {
         disabled={busy}
         onClick={suggest}
       >
-        Tham khảo gợi ý đơn vị
+        {result ? "Tính lại gợi ý đơn vị" : "Tham khảo gợi ý đơn vị"}
       </button>
       {result && (
         <div className="routing-advice">
@@ -454,6 +537,8 @@ function RoutingAdvice({ taskId, onSelect, run }) {
               ? "Chưa đủ căn cứ để đề xuất duy nhất một phòng."
               : "Có ứng viên phù hợp chức năng đã khai báo."}{" "}
             Quyết định chuyển phòng do bạn thực hiện.
+            {result.missing_unit_ids?.length > 0 &&
+              ` Cần khai báo phòng có mã ${result.missing_unit_ids.join(", ")}, căn cứ và thời gian hiệu lực trước khi dùng gợi ý.`}
             {result.score_type &&
               " Điểm là độ tương đồng, không phải xác suất; ngưỡng chưa được đánh giá trên dữ liệu phân luồng đích."}
           </p>
@@ -485,6 +570,282 @@ function RoutingAdvice({ taskId, onSelect, run }) {
   );
 }
 
+function MachineProposal({ taskId, run }) {
+  const [proposal, setProposal] = useState(null),
+    [busy, setBusy] = useState(false),
+    [loaded, setLoaded] = useState(false);
+  async function load() {
+    setBusy(true);
+    await run(async () => {
+      setProposal(await api("/tasks/" + taskId + "/machine-proposal"));
+      setLoaded(true);
+    });
+    setBusy(false);
+  }
+  return (
+    <details>
+      <summary>Đề xuất ban đầu của máy</summary>
+      {!loaded && <button className="subtle" disabled={busy} onClick={load}>
+        {busy ? "Đang đọc đề xuất…" : "Xem đề xuất đã lưu"}
+      </button>}
+      {loaded && !proposal && <p className="muted small">Phiên cũ chưa có liên kết đề xuất riêng theo công việc.</p>}
+      {proposal && <>
+        <p className="muted small">Bản gốc trước các lần sửa, cần cán bộ kiểm tra và quyết định.</p>
+        <dl className="task-info">
+          {[["Nội dung", proposal.task.content], ["Chủ thể trong nguồn", proposal.task.source_actor],
+            ["Thời hạn nguyên văn", proposal.task.deadline_raw], ["Sản phẩm", proposal.task.deliverable],
+            ["Vai trò trong nguồn", proposal.prediction?.actor_role],
+            ["Vị trí nguồn", proposal.task.source_location]].map(([label, value]) =>
+            <div key={label}><dt>{label}</dt><dd>{value || "Không trích được"}</dd></div>)}
+        </dl>
+        <blockquote>{proposal.task.source_quote}</blockquote>
+        <small>Thời điểm: {new Date(proposal.created_at).toLocaleString("vi-VN")}</small>
+      </>}
+    </details>
+  );
+}
+
+function AnalysisProgress({ job, onRetry, busy }) {
+  if (!job || job.status === "none" || job.status === "completed") return null;
+  if (job.status === "failed")
+    return (
+      <div className="progress-card failed" role="alert">
+        <div className="progress-head">
+          <Icon name="alert" />
+          <div>
+            <strong>Phân tích tự động chưa thành công</strong>
+            <p>{job.error}</p>
+          </div>
+        </div>
+        <p className="muted small">
+          Văn bản đã được lưu. Bạn có thể thử lại, hoặc tạo và giao công việc thủ công.
+        </p>
+        {onRetry && (
+          <button className="subtle" disabled={busy} onClick={onRetry}>
+            <Icon name="refresh" size={16} /> Thử phân tích lại
+          </button>
+        )}
+      </div>
+    );
+  const percent = Math.round(jobPercent(job));
+  const current = steps.findIndex(([, keys]) => keys.includes(job.phase));
+  return (
+    <div className="progress-card" role="status" aria-live="polite">
+      <div className="progress-head">
+        <span className="pulse" aria-hidden="true" />
+        <div>
+          <strong>{job.reanalyze ? "Đang phân tích lại văn bản" : "Đang nhận diện nhiệm vụ"}</strong>
+          <p>
+            {phases[job.phase] || "Đang xử lý"}
+            {job.total > 0 && ["detection", "extraction"].includes(job.phase) &&
+              ` · ${job.done}/${job.total} ${job.phase === "detection" ? "đoạn" : "việc"}`}
+            {job.queue_ahead > 0 && ` · ${job.queue_ahead} văn bản đang chờ trước`}
+          </p>
+        </div>
+        <span className="progress-value">{percent}%</span>
+      </div>
+      <div className="progress-track" aria-hidden="true">
+        <div className="progress-bar" style={{ width: percent + "%" }} />
+      </div>
+      <ol className="progress-steps">
+        {steps.map(([label], i) => (
+          <li key={label} className={i < current ? "done" : i === current ? "current" : ""}>
+            {label}
+          </li>
+        ))}
+      </ol>
+      <p className="muted small">
+        Bạn có thể rời trang này; kết quả sẽ hiện khi xử lý xong.
+      </p>
+    </div>
+  );
+}
+
+function BulkReview({ doc, departments, onClose, onChanged, onOpenTask, run }) {
+  const drafts = doc.tasks.filter((t) => t.status === "draft");
+  const key = drafts.map((t) => t.id + ":" + (t.routing_suggestion?.suggestion_id || "")).join("|");
+  const [selected, setSelected] = useState(() => new Set(drafts.filter(hasSuggestion).map((t) => t.id))),
+    [note, setNote] = useState("Cán bộ đã xem và xác nhận phòng do hệ thống gợi ý."),
+    [reason, setReason] = useState(""),
+    [confirmCancel, setConfirmCancel] = useState(false),
+    [busy, setBusy] = useState(false);
+  useEffect(() => {
+    setSelected(new Set(drafts.filter(hasSuggestion).map((t) => t.id)));
+    setConfirmCancel(false);
+  }, [key]);
+  const chosen = drafts.filter((t) => selected.has(t.id));
+  const dispatchable = chosen.filter(hasSuggestion);
+  const missing = drafts.filter((t) => !t.routing_suggestion).length;
+  const name = (id) => departments.find((d) => d.id === id)?.name || "Phòng chưa khai báo";
+  function toggle(id) {
+    setConfirmCancel(false);
+    setSelected((s) => {
+      const next = new Set(s);
+      next.has(id) ? next.delete(id) : next.add(id);
+      return next;
+    });
+  }
+  async function act(fn) {
+    setBusy(true);
+    await run(fn);
+    setBusy(false);
+  }
+  const dispatch = () =>
+    act(async () => {
+      const result = await api("/documents/" + doc.id + "/dispatch-suggested", "POST", {
+        note: note.trim(),
+        items: dispatchable.map((t) => ({
+          task_id: t.id,
+          version: t.version,
+          suggestion_id: t.routing_suggestion.suggestion_id,
+          department_id: t.routing_suggestion.proposed_department_id,
+        })),
+      });
+      await onChanged(`Đã chuyển ${result.dispatched} công việc đến phòng được gợi ý.`);
+    });
+  const cancel = () =>
+    act(async () => {
+      const result = await api("/documents/" + doc.id + "/tasks/cancel", "POST", {
+        note: reason.trim(),
+        items: chosen.map((t) => ({ task_id: t.id, version: t.version })),
+      });
+      setReason("");
+      await onChanged(`Đã hủy ${result.cancelled} công việc thừa (vẫn lưu trong lịch sử).`);
+    });
+  const suggest = () =>
+    act(async () => {
+      const result = await api("/documents/" + doc.id + "/routing-suggestions", "POST", {});
+      await onChanged(
+        `Đã tính gợi ý cho ${result.suggested} công việc: ${result.routed} có phòng phù hợp, ${result.abstained} cần chọn thủ công.`,
+      );
+    });
+  return (
+    <Modal title="Duyệt và chuyển phòng hàng loạt" onClose={onClose} wide>
+      <p className="muted small">
+        Máy chỉ gợi ý và có thể sai. Hãy rà soát từng dòng; chỉ những việc được chọn và có
+        đúng một phòng gợi ý mới được chuyển. Mọi thao tác đều được ghi lịch sử theo tài khoản của bạn.
+      </p>
+      <div className="review-toolbar">
+        <button className="subtle" disabled={busy} onClick={() => setSelected(new Set(drafts.filter(hasSuggestion).map((t) => t.id)))}>
+          Chọn việc có gợi ý
+        </button>
+        <button className="subtle" disabled={busy} onClick={() => setSelected(new Set(drafts.map((t) => t.id)))}>
+          Chọn tất cả
+        </button>
+        <button className="subtle" disabled={busy} onClick={() => setSelected(new Set())}>
+          Bỏ chọn
+        </button>
+        {missing > 0 && (
+          <button className="subtle" disabled={busy} onClick={suggest}>
+            <Icon name="route" size={16} /> Tính gợi ý cho {missing} việc chưa có
+          </button>
+        )}
+      </div>
+      <div className="review-list">
+        {drafts.map((t) => {
+          const s = t.routing_suggestion;
+          return (
+            <label key={t.id} className={"review-row " + (selected.has(t.id) ? "selected" : "")}>
+              <input type="checkbox" checked={selected.has(t.id)} onChange={() => toggle(t.id)} />
+              <span className="review-main">
+                <strong>{t.title}</strong>
+                <small>{t.source_location || "Công việc tạo thủ công"}{t.due_date && " · Hạn " + t.due_date}</small>
+              </span>
+              <span className="review-side">
+                {hasSuggestion(t) ? (
+                  <span className="chip ok">{name(s.proposed_department_id)}</span>
+                ) : s ? (
+                  <span className="chip warn">Cần chọn thủ công</span>
+                ) : (
+                  <span className="chip">Chưa có gợi ý</span>
+                )}
+                <button type="button" className="link-button" onClick={(e) => { e.preventDefault(); onOpenTask(t.id); }}>
+                  Xem chi tiết
+                </button>
+              </span>
+            </label>
+          );
+        })}
+        {!drafts.length && (
+          <div className="empty compact">
+            <Icon name="check" size={32} />
+            <h3>Không còn công việc chờ giao</h3>
+          </div>
+        )}
+      </div>
+      {drafts.length > 0 && (
+        <div className="review-actions">
+          <section>
+            <h3>Chuyển phòng theo gợi ý</h3>
+            <label>
+              Ý kiến xác nhận
+              <input value={note} maxLength="4000" onChange={(e) => setNote(e.target.value)} />
+            </label>
+            {chosen.length > dispatchable.length && (
+              <p className="muted small">
+                {chosen.length - dispatchable.length} việc đã chọn chưa có phòng gợi ý duy nhất sẽ không được chuyển.
+              </p>
+            )}
+            <button className="primary" disabled={busy || !dispatchable.length || !note.trim()} onClick={dispatch}>
+              <Icon name="route" size={16} /> Chuyển {dispatchable.length} việc đến phòng gợi ý
+            </button>
+          </section>
+          <section>
+            <h3>Hủy việc thừa</h3>
+            <label>
+              Lý do hủy
+              <input value={reason} maxLength="4000" placeholder="Ví dụ: đoạn căn cứ, không phải nhiệm vụ"
+                onChange={(e) => { setReason(e.target.value); setConfirmCancel(false); }} />
+            </label>
+            {confirmCancel ? (
+              <div className="actions">
+                <button className="danger" disabled={busy} onClick={cancel}>
+                  Xác nhận hủy {chosen.length} việc
+                </button>
+                <button className="subtle" disabled={busy} onClick={() => setConfirmCancel(false)}>
+                  Thôi
+                </button>
+              </div>
+            ) : (
+              <button className="danger" disabled={busy || !chosen.length || !reason.trim()} onClick={() => setConfirmCancel(true)}>
+                Hủy {chosen.length} việc đã chọn
+              </button>
+            )}
+          </section>
+        </div>
+      )}
+    </Modal>
+  );
+}
+
+function Reanalyze({ doc, onClose, onStart, busy }) {
+  const [reason, setReason] = useState("");
+  const replaced = doc.tasks.filter((t) => t.status === "draft" && t.origin === "machine_proposal" && t.version === 1).length;
+  const kept = doc.tasks.filter((t) => t.status !== "cancelled").length - replaced;
+  return (
+    <Modal title="Phân tích lại văn bản" onClose={onClose}>
+      <p>Hệ thống chạy lại nhận diện nhiệm vụ và gợi ý phòng bằng mô hình hiện tại.</p>
+      <ul className="plain-list">
+        <li><strong>{replaced}</strong> việc nháp do máy tạo, chưa ai sửa, sẽ được thay (hủy và vẫn lưu lịch sử).</li>
+        <li><strong>{kept}</strong> việc đã sửa, đã chuyển phòng hoặc tạo thủ công được giữ nguyên; không tạo lại việc trùng nguồn.</li>
+        <li>Việc bạn đã hủy thủ công sẽ không bị máy tạo lại.</li>
+        <li>Kết quả lần phân tích trước vẫn được lưu để đối chiếu.</li>
+      </ul>
+      <label>
+        Lý do phân tích lại
+        <textarea value={reason} maxLength="4000" placeholder="Ví dụ: cập nhật mô hình nhận diện mới"
+          onChange={(e) => setReason(e.target.value)} />
+      </label>
+      <div className="actions">
+        <button className="primary" disabled={busy || !reason.trim()} onClick={() => onStart(reason.trim())}>
+          <Icon name="refresh" size={16} /> Bắt đầu phân tích lại
+        </button>
+        <button className="subtle" onClick={onClose}>Đóng</button>
+      </div>
+    </Modal>
+  );
+}
+
 function DocumentDetail({
   doc,
   load,
@@ -495,7 +856,7 @@ function DocumentDetail({
   run,
   notify,
 }) {
-  const [selected, setSelected] = useState(doc.tasks[0]?.id || ""),
+  const [selected, setSelected] = useState(doc.opened_task_id || doc.tasks[0]?.id || ""),
     [modal, setModal] = useState(""),
     [tab, setTab] = useState("text"),
     [history, setHistory] = useState([]),
@@ -503,15 +864,62 @@ function DocumentDetail({
     [note, setNote] = useState(""),
     [department, setDepartment] = useState(""),
     [suggestionId, setSuggestionId] = useState(""),
-    [assignee, setAssignee] = useState("");
+    [assignee, setAssignee] = useState(""),
+    [job, setJob] = useState(doc.analysis_job);
   const central = ["admin", "clerk"].includes(user.role),
     task = doc.tasks.find((t) => t.id === selected) || doc.tasks[0];
+  const running = isActive(job);
+  const drafts = doc.tasks.filter((t) => t.status === "draft");
+  const draftSuggested = drafts.filter(hasSuggestion).length;
+  useEffect(() => {
+    setJob(doc.analysis_job);
+  }, [doc.analysis_job?.id, doc.analysis_job?.status]);
+  // Theo dõi job nền; khi xong thì tải lại văn bản và báo kết quả.
+  useEffect(() => {
+    if (!running) return;
+    let stopped = false,
+      timer;
+    const tick = async () => {
+      try {
+        const next = await api("/documents/" + doc.id + "/analysis-job");
+        if (stopped) return;
+        setJob(next);
+        if (next.status === "completed") {
+          const r = next.result;
+          await load(doc.id);
+          notify(
+            r.routing_error ||
+              `Đã nhận diện ${r.created_tasks} công việc, ${r.routed_suggestions} việc có phòng gợi ý` +
+                (r.replaced_tasks ? `, thay ${r.replaced_tasks} việc nháp cũ` : "") + ".",
+            Boolean(r.routing_error),
+          );
+          return;
+        }
+        if (next.status === "failed" || next.status === "none") {
+          if (next.status === "failed") notify(next.error, true);
+          return;
+        }
+      } catch {
+        // Lỗi mạng tạm thời: thử lại ở nhịp sau.
+      }
+      if (!stopped) timer = setTimeout(tick, 1000);
+    };
+    timer = setTimeout(tick, 700);
+    return () => {
+      stopped = true;
+      clearTimeout(timer);
+    };
+  }, [running, doc.id]);
+  const savedSuggestion = task?.routing_suggestion;
+  const suggestedDepartment = !savedSuggestion?.abstain && savedSuggestion?.proposed_department_id || "";
+  const savedSuggestionId = savedSuggestion?.suggestion_id || "";
+  const confirmsProposal = Boolean(suggestedDepartment && department === suggestedDepartment && suggestionId === savedSuggestionId);
   useEffect(() => {
     setNote("");
-    setDepartment("");
-    setSuggestionId("");
+    setDepartment(suggestedDepartment);
+    setSuggestionId(suggestedDepartment ? savedSuggestionId : "");
     setAssignee("");
-  }, [selected]);
+  }, [task?.id, task?.version, suggestedDepartment, savedSuggestionId]);
   async function change(path, payload) {
     setBusy(true);
     await run(async () => {
@@ -539,21 +947,21 @@ function DocumentDetail({
     });
     setBusy(false);
   }
-  async function analyze() {
+  async function analyze(reanalyze = false, reason = "") {
     setBusy(true);
     await run(async () => {
-      const result = await api("/documents/" + doc.id + "/analyze", "POST", {});
-      await load(doc.id);
-      notify(
-        "Đã tạo " +
-          result.created_tasks +
-          " công việc dự kiến. Kiểm tra trước khi chuyển đơn vị.",
-      );
+      setJob(await api("/documents/" + doc.id + "/analysis-job", "POST", { reanalyze, note: reason }));
+      setModal("");
     });
     setBusy(false);
   }
+  async function changed(message) {
+    await load(doc.id);
+    notify(message);
+  }
   const canAssign =
     task?.status === "dispatched" && (central || user.role === "manager");
+  const canReceive = task?.status === "awaiting_receipt" && user.role === "department_clerk";
   const worker = task?.assignee_id === user.id;
   const actionButtons = task
     ? [
@@ -650,13 +1058,25 @@ function DocumentDetail({
             </h2>
             {central && (
               <>
-                <button
-                  className="subtle"
-                  disabled={busy || !!doc.analysis || !doc.blocks.length}
-                  onClick={analyze}
-                >
-                  Đề xuất công việc
-                </button>
+                {doc.analysis ? (
+                  <button
+                    className="subtle"
+                    disabled={busy || running || !doc.blocks.length}
+                    onClick={() => setModal("reanalyze")}
+                  >
+                    <Icon name="refresh" size={16} />
+                    Phân tích lại
+                  </button>
+                ) : (
+                  <button
+                    className="subtle"
+                    disabled={busy || running || !doc.blocks.length}
+                    onClick={() => analyze()}
+                  >
+                    <Icon name="spark" size={16} />
+                    {running ? "Đang phân tích…" : "Nhận diện công việc"}
+                  </button>
+                )}
                 <button className="primary" onClick={() => setModal("new")}>
                   <Icon name="plus" size={16} />
                   Thêm công việc
@@ -664,12 +1084,35 @@ function DocumentDetail({
               </>
             )}
           </div>
+          {central && (
+            <AnalysisProgress
+              job={job}
+              busy={busy}
+              onRetry={!doc.analysis && doc.blocks.length ? () => analyze() : null}
+            />
+          )}
+          {central && drafts.length > 0 && (
+            <div className="dispatch-strip">
+              <div>
+                <strong>{drafts.length} việc chờ giao đơn vị</strong>
+                <span>
+                  {draftSuggested} việc có phòng gợi ý · {drafts.length - draftSuggested} việc cần chọn thủ công
+                </span>
+              </div>
+              <button className="primary" disabled={running} onClick={() => setModal("review")}>
+                <Icon name="route" size={16} />
+                Duyệt & chuyển phòng
+              </button>
+            </div>
+          )}
           {doc.analysis && central && (
-            <p className="muted small">
-              {doc.analysis.method.startsWith("phobert") &&
+            <p className="muted small ai-note">
+              {doc.analysis.method === "phobert_structured_span_v2_trial"
+                ? "Nhận diện và trích trường bằng PhoBERT; các trường có thể thiếu hoặc sai. "
+                : doc.analysis.method.startsWith("phobert") &&
                 "PhoBERT hỗ trợ nhận diện nhiệm vụ thuộc cấp xã; trường thông tin vẫn lấy bằng luật có nguồn. "}
-              Danh sách đề xuất tự động cần được kiểm tra trước khi giao. Bạn có
-              thể bổ sung hoặc hủy công việc.
+              Danh sách tự động cần được kiểm tra trước khi giao.
+              {doc.analysis.runs > 1 && ` Đã phân tích ${doc.analysis.runs} lần.`}
             </p>
           )}
           <div className="task-list">
@@ -679,13 +1122,24 @@ function DocumentDetail({
                 onClick={() => setSelected(t.id)}
                 className={
                   "task-card task-card-button " +
-                  (task?.id === t.id ? "active" : "")
+                  (task?.id === t.id ? "active " : "") +
+                  (t.status === "cancelled" ? "is-cancelled" : "")
                 }
               >
                 <div>
                   <strong>{t.title}</strong>
                   <div className="card-meta">
                     <Badge status={t.status} />
+                    {t.status === "draft" && central && (
+                      hasSuggestion(t) ? (
+                        <span className="chip ok">
+                          Gợi ý: {departments.find((d) => d.id === t.routing_suggestion.proposed_department_id)?.name || "—"}
+                        </span>
+                      ) : t.routing_suggestion ? (
+                        <span className="chip warn">Cần chọn phòng</span>
+                      ) : null
+                    )}
+                    {t.status !== "draft" && t.department_name && <span>{t.department_name}</span>}
                     {t.due_date && <span>Hạn: {t.due_date}</span>}
                   </div>
                 </div>
@@ -693,12 +1147,14 @@ function DocumentDetail({
             ))}
             {!doc.tasks.length && (
               <div className="panel empty">
-                <Icon name="check" size={38} />
-                <h3>Chưa có công việc</h3>
+                <Icon name={running ? "spark" : "check"} size={38} />
+                <h3>{running ? "Đang nhận diện công việc…" : "Chưa có công việc"}</h3>
                 <p>
-                  {central
-                    ? "Tạo công việc cần triển khai từ nội dung văn bản."
-                    : "Công việc sẽ xuất hiện khi được phân công."}
+                  {running
+                    ? "Danh sách công việc và phòng gợi ý sẽ hiện ở đây khi phân tích xong."
+                    : central
+                      ? "Nhận diện tự động hoặc tạo công việc cần triển khai từ nội dung văn bản."
+                      : "Công việc sẽ xuất hiện khi được phân công."}
                 </p>
               </div>
             )}
@@ -740,6 +1196,9 @@ function DocumentDetail({
                   <blockquote>{task.source_quote}</blockquote>
                 </details>
               )}
+              {task.origin === "machine_proposal" && (
+                <MachineProposal key={task.id} taskId={task.id} run={run} />
+              )}
               {central && task.status === "draft" && (
                 <div className="actions">
                   <button className="subtle" onClick={() => setModal("edit")}>
@@ -753,6 +1212,7 @@ function DocumentDetail({
                   <RoutingAdvice
                     key={task.id + task.version}
                     taskId={task.id}
+                    savedSuggestion={savedSuggestion}
                     onSelect={(id, suggestion) => {
                       setDepartment(id);
                       setSuggestionId(suggestion || "");
@@ -813,7 +1273,8 @@ function DocumentDetail({
                   </label>
                 </>
               )}
-              {task.status !== "cancelled" && task.status !== "completed" && (
+              {task.status !== "cancelled" && task.status !== "completed" &&
+                (user.role !== "department_clerk" || canReceive) && (
                 <label>
                   Ý kiến xử lý / kết quả thực hiện
                   <textarea
@@ -824,16 +1285,29 @@ function DocumentDetail({
                 </label>
               )}
               <div className="actions">
+                {canReceive && (
+                  <button
+                    className="primary"
+                    disabled={busy}
+                    onClick={() => change("/tasks/" + task.id + "/transition", {
+                      version: task.version,
+                      action: "receive",
+                      note: note.trim() || "Văn thư phòng xác nhận đã nhận nhiệm vụ.",
+                    })}
+                  >
+                    Xác nhận nhận nhiệm vụ
+                  </button>
+                )}
                 {central && task.status === "draft" && (
                   <button
                     className="primary"
-                    disabled={busy || !department || !note.trim()}
+                    disabled={busy || !department || (!confirmsProposal && !note.trim())}
                     onClick={() =>
                       change("/tasks/" + task.id + "/dispatch", {
                         version: task.version,
                         department_id: department,
                         suggestion_id: suggestionId,
-                        note,
+                        note: note.trim() || "Cán bộ xác nhận phòng do hệ thống đề xuất.",
                       })
                     }
                   >
@@ -940,7 +1414,28 @@ function DocumentDetail({
           )}
         </div>
       </section>
-      {modal && (
+      {modal === "review" && (
+        <BulkReview
+          doc={doc}
+          departments={departments}
+          run={run}
+          onClose={() => setModal("")}
+          onChanged={changed}
+          onOpenTask={(id) => {
+            setSelected(id);
+            setModal("");
+          }}
+        />
+      )}
+      {modal === "reanalyze" && (
+        <Reanalyze
+          doc={doc}
+          busy={busy}
+          onClose={() => setModal("")}
+          onStart={(reason) => analyze(true, reason)}
+        />
+      )}
+      {(modal === "new" || modal === "edit") && (
         <Modal
           title={
             modal === "new"
@@ -1031,16 +1526,16 @@ function App() {
   useEffect(() => {
     if (user) run(refresh);
   }, [user]);
-  async function loadDoc(id) {
+  async function loadDoc(id, taskId) {
     const result = await api("/documents/" + id);
-    setDoc(result);
+    setDoc((previous) => ({ ...result, opened_task_id: taskId || (previous?.id === id ? previous.opened_task_id : "") }));
     setPage("detail");
     await refresh();
   }
-  function navigate(p) {
+  function navigate(p, status = "") {
     setPage(p);
     setSearch("");
-    setFilter("");
+    setFilter(status);
     run(refresh);
   }
   async function createDepartment(e) {
@@ -1147,6 +1642,11 @@ function App() {
                 <td>{d.issuer || "—"}</td>
                 <td>{d.task_count}</td>
                 <td>
+                  {isActive({ status: d.analysis_status }) ? (
+                    <span className="chip live">
+                      <span className="pulse small" aria-hidden="true" /> Đang phân tích
+                    </span>
+                  ) : (
                   <Badge
                     status={
                       d.task_count && d.completed === d.task_count
@@ -1160,6 +1660,7 @@ function App() {
                       ? d.completed + "/" + d.task_count + " hoàn thành"
                       : "Chưa lập công việc"}
                   </Badge>
+                  )}
                 </td>
                 <td>
                   <button
@@ -1251,7 +1752,7 @@ function App() {
         </header>
         {page === "detail" && doc ? (
           <DocumentDetail
-            key={doc.id}
+            key={doc.id + (doc.opened_task_id || "")}
             doc={doc}
             load={loadDoc}
             onBack={() => navigate("documents")}
@@ -1300,10 +1801,10 @@ function App() {
                     ["Đang xử lý", dashboard.in_progress, "clock"],
                     ["Chờ nghiệm thu", dashboard.submitted, "check"],
                     ["Quá hạn", dashboard.overdue, "clock"],
-                  ].map(([label, count, icon]) => (
-                    <div className="stat" key={label}>
+                  ].map(([label, count, icon], i) => (
+                    <div className={"stat tone-" + i} key={label}>
                       <span>
-                        <Icon name={icon} />
+                        <span className="stat-icon"><Icon name={icon} /></span>
                         {label}
                       </span>
                       <strong>{count ?? 0}</strong>
@@ -1317,14 +1818,13 @@ function App() {
                 </div>
                 <div className="overview-banner">
                   <div>
-                    <h2>Công việc cần được điều phối</h2>
-                    <p>
-                      {dashboard.pending || 0} công việc đang chờ giao đơn vị,
-                      phân công hoặc bắt đầu xử lý.
-                    </p>
+                    <h2>{user.role === "department_clerk" ? "Nhiệm vụ chờ phòng nhận" : "Công việc cần được điều phối"}</h2>
+                    <p>{user.role === "department_clerk"
+                      ? `${dashboard.awaiting_receipt || 0} nhiệm vụ chờ bạn xác nhận đã nhận.`
+                      : `${dashboard.pending || 0} công việc đang chờ giao, nhận, phân công hoặc bắt đầu xử lý.`}</p>
                   </div>
-                  <button className="subtle" onClick={() => navigate("tasks")}>
-                    Xem công việc
+                  <button className="subtle" onClick={() => navigate("tasks", user.role === "department_clerk" ? "awaiting_receipt" : "")}>
+                    {user.role === "department_clerk" ? "Xem nhiệm vụ chờ nhận" : "Xem công việc"}
                   </button>
                 </div>
                 <section className="panel">
@@ -1416,9 +1916,9 @@ function App() {
                           <td>
                             <button
                               className="subtle"
-                              onClick={() => run(() => loadDoc(t.document_id))}
+                              onClick={() => run(() => loadDoc(t.document_id, t.id))}
                             >
-                              Xử lý
+                              {user.role === "department_clerk" ? "Mở nhiệm vụ" : "Xử lý"}
                             </button>
                           </td>
                         </tr>
@@ -1555,7 +2055,8 @@ function App() {
                     <select name="role">
                       <option value="staff">Chuyên viên</option>
                       <option value="manager">Trưởng phòng</option>
-                      <option value="clerk">Văn thư</option>
+                      <option value="department_clerk">Văn thư phòng</option>
+                      <option value="clerk">Văn thư cơ quan</option>
                       <option value="admin">Quản trị</option>
                     </select>
                   </label>
@@ -1563,7 +2064,7 @@ function App() {
                     Đơn vị công tác
                     <select name="department_id">
                       <option value="">
-                        Chọn đơn vị (bắt buộc với phòng/chuyên viên)
+                        Chọn đơn vị cho văn thư phòng, trưởng phòng hoặc chuyên viên
                       </option>
                       {departments.map((d) => (
                         <option key={d.id} value={d.id}>
@@ -1582,7 +2083,14 @@ function App() {
       {intake && (
         <Intake
           onClose={() => setIntake(false)}
-          onSuccess={loadDoc}
+          onSuccess={async (result) => {
+            await loadDoc(result.id);
+            const error = result.parse_error || result.analysis_error || result.analysis?.routing_error;
+            if (error) notify(error, true);
+            else if (result.analysis_job) notify("Đã tiếp nhận văn bản. Hệ thống đang nhận diện nhiệm vụ ở nền.");
+            else if (result.analysis) notify(`Đã nhận diện ${result.analysis.created_tasks} công việc, ${result.analysis.routed_suggestions} công việc có phòng gợi ý.`);
+            else notify("Đã tiếp nhận văn bản.");
+          }}
           run={run}
         />
       )}{" "}

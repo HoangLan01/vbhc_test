@@ -1,0 +1,16 @@
+{
+  "detection": "phobert",
+  "checkpoint": "models/task_detector/20261207_011842_target_dev_3234e5",
+  "checkpoint_choice_note": "23/12/2026: quay về detector cũ cho bản vận hành thử vì E5 lượt 2 (group-CV) giảm recall 48,24% -> 23,53%; bỏ sót khó phát hiện hơn báo thừa khi có người duyệt. Đây là quyết định vận hành, không phải lựa chọn mô hình cho bài báo.",
+  "alternative_checkpoint": "results/phobert_detection_cv/20261222_155322_final_w4_e5_90ff69/checkpoint",
+  "alternative_checkpoint_manifest_sha256": "661ceda629661961b2667a14b4164104989858995a78ffcf93242c711f7b2d96",
+  "extractor": "results/target_field_structured_v2/20261216_141901_e47578/checkpoint",
+  "routing": "hybrid",
+  "embedding_path": "models/pretrained/multilingual-minilm",
+  "unit_catalog": "config/units.json",
+  "department_codes": {"KT": "KT", "NVTP": "NVTP", "HTDTMT": "HTDTMT", "VP": "VP", "VHXH": "VHXH"},
+  "similarity_threshold": 0.35,
+  "similarity_margin": 0.05,
+  "hybrid_alpha": 0.75,
+  "threads": 4
+}
