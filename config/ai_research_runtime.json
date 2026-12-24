@@ -12,5 +12,10 @@
   "similarity_threshold": 0.35,
   "similarity_margin": 0.05,
   "hybrid_alpha": 0.75,
-  "threads": 4
+  "threads": 4,
+  "keep_models_loaded": true,
+  "preload_models": true,
+  "ocr_workers": 4,
+  "ocr_workers_note": "24/12/2026: số tiến trình Tesseract chạy cùng lúc cho toàn ứng dụng (đo được khoảng 70 MB mỗi tiến trình, tính dư 150 MB); tự giảm để luôn chừa 1 GB RAM trống. Chữ OCR giống hệt OCR tuần tự. Đặt 1 để OCR tuần tự như cũ.",
+  "keep_models_loaded_note": "24/12/2026: giữ detector, bộ trích và encoder trong RAM (khoảng 2,5 GB) và nạp sẵn khi khởi động; kết quả suy luận giống hệt bản gỡ/nạp lại (scripts/benchmark_govdoc_ai.py). Đặt false để quay về ResearchAI khi máy thiếu RAM."
 }

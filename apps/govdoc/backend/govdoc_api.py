@@ -294,8 +294,9 @@ def create_app(data_dir=None, frontend_dir=None, ai=None, pipeline='default'):
     app = FastAPI(title='SF2026 · Điều hành văn bản', docs_url='/api/docs', openapi_url='/api/openapi.json', redoc_url=None)
     app.state.store = store
     if ai is None and pipeline == 'research':
-        from research_runtime import ResearchAI
-        ai = ResearchAI()
+        # keep_models_loaded/preload_models trong config/ai_research_runtime.json chọn bản giữ mô hình trong RAM.
+        from fast_runtime import create_research_ai
+        ai = create_research_ai()
     app.state.ai = ai or LocalAI(config=None if store.directory == (ROOT/'data/operational').resolve() else {})
     app.state.holdout_reservation_path = RESERVATION
 

@@ -31,6 +31,44 @@ E5 lượt 2 với model group-CV (`results/e5_pipeline/20261223_groupcv_v2`) c�
 hiện lên giao diện nên cán bộ không biết để thêm, còn việc thừa có thể hủy hàng loạt.
 Model group-CV ghi ở `alternative_checkpoint` (kèm `alternative_checkpoint_manifest_sha256`);
 muốn dùng lại thì đặt `checkpoint` và `checkpoint_manifest_sha256` theo hai giá trị đó.
+
+**Cập nhật 24/12/2026 – tốc độ:** `ResearchAI` gỡ mô hình khỏi RAM khi chuyển khâu, nên
+mỗi văn bản phải nạp lại detector, bộ trích và encoder (kèm SHA-256 tệp trọng số).
+`apps/govdoc/backend/fast_runtime.py` (`FastResearchAI`) giữ cả ba mô hình trong RAM và
+nạp sẵn khi khởi động; bật bằng `keep_models_loaded` và `preload_models` trong
+`config/ai_research_runtime.json`. `ai_runtime.py` và `research_runtime.py` không đổi
+(bị khóa mã băm bởi E5/holdout). Đo bằng `scripts/benchmark_govdoc_ai.py` trên văn bản
+tổng hợp (24/12/2026, i5-12450H, CPU): văn bản đầu tiên 41,4 s → 3,0 s, các văn bản sau
+khoảng 8,5 s → 1,3–2,0 s, nạp sẵn mất 19 s khi khởi động. RAM của tiến trình khoảng
+2,5 GB. Đầu ra của hai chế độ trùng khớp hoàn toàn. Khi máy thiếu RAM, đặt
+`keep_models_loaded` = false để quay về `ResearchAI`.
+
+**Cập nhật 24/12/2026 – OCR song song:** khi người tiếp nhận chọn OCR một PDF,
+`FastResearchAI.read_document` OCR các trang cần OCR (dưới 30 ký tự gốc, cùng quy tắc với
+`parse_pdf`) song song trước, sau đó để `e5_pipeline.parse_pdf` ghép block y như cũ. Kết
+quả OCR được đưa vào qua `workflow.ocr_page`, hàm này chỉ bị thay tạm thời, có khóa, và
+luôn được trả lại kể cả khi lỗi. Trang thiếu trong bộ đệm hoặc thuộc tài liệu khác thì
+OCR tuần tự như cũ. Vì vậy `workflow.py` và `e5_pipeline.py` không đổi. Chỉ luồng chính
+dựng ảnh trang (PyMuPDF không an toàn đa luồng); các luồng phụ chỉ gọi `tesseract.exe`.
+
+Bộ nhớ:
+- Toàn ứng dụng dùng chung một giới hạn `ocr_workers` (mặc định 4), kể cả khi nhiều
+  người cùng tải văn bản.
+- Mỗi luồng giữ tối đa 2 ảnh trang chờ xử lý.
+- Số luồng thực dùng tự giảm để luôn chừa 1 GB RAM trống, tính 150 MB mỗi luồng. Số đo
+  thật là khoảng 70 MB mỗi `tesseract.exe`; 4 tiến trình có đỉnh khoảng 271 MB.
+
+Đo bằng `scripts/benchmark_govdoc_ai.py --mode ocr` trên PDF scan tổng hợp 12 trang
+(24/12/2026, khi máy chỉ còn khoảng 1,2–1,6 GB RAM trống):
+- Tuần tự: 14–15 s.
+- 2 luồng: khoảng 9,3 s.
+- 4 luồng: 7,1 s (2,1 lần), đo với `--ignore-ram-guard`.
+- Khi bật bộ chặn RAM, app tự dùng 2 luồng: 8,7 s.
+
+Chữ đọc ra ở mọi cấu hình trùng khớp hoàn toàn với OCR tuần tự. `/api/ai/status` có mục
+`last_ocr` ghi lại số trang, số luồng thực dùng, RAM trống và thời gian. Đặt
+`ocr_workers` = 1 để OCR tuần tự như cũ.
+
 Đoạn dưới mô tả cấu hình group-CV khi được chọn.
 
 `checkpoint` trỏ tới model group-CV
